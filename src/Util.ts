@@ -6,6 +6,7 @@ import CheckChannelVisibility from "./Utils/CheckChannelVisibility";
 import CompareRoleLevelToRole from "./Utils/CompareRoleLevelToRole";
 import EscapeLikePattern from "./Utils/EscapeLikePattern";
 import FetchSafe from "./Utils/FetchSafe";
+import GetClientIPAddress from "./Utils/GetClientIPAddress";
 import GetUrlPreviewThumbnailFileName from "./Utils/GetUrlPreviewThumbnailFileName";
 import GetUserViewableChannel from "./Utils/GetUserViewableChannel";
 import GetUsersRoleLevel from "./Utils/getUsersRoleLevel";
@@ -29,6 +30,7 @@ export namespace Util {
   export const compareRoleLevelToRole = CompareRoleLevelToRole;
   export const escapeLikePattern = EscapeLikePattern;
   export const fetchSafe = FetchSafe;
+  export const getClientIPAddress = GetClientIPAddress;
   export const validateUrl = ValidateUrl;
   export const getUserViewableChannel = GetUserViewableChannel;
   export const isBlankString = IsBlankString;

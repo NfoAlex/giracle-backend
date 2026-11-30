@@ -380,6 +380,7 @@ Bot 用 WebSocket。認証は `Authorization` ヘッダの `tokenCode`（Cookie 
 | `RATE_LIMIT_ANONYMOUS_TIMEOUT`  | `60`                       | 未認証のウィンドウ幅（秒）                                                                                                                                 |
 | `RATE_LIMIT_AUTHORIZED_COUNT`   | `200`                      | 認証済みの制限リクエスト数                                                                                                                                 |
 | `RATE_LIMIT_AUTHORIZED_TIMEOUT` | `60`                       | 認証済みのウィンドウ幅（秒）                                                                                                                               |
+| `TRUST_PROXY`                   | -                          | `"true"` で `X-Forwarded-For` を信頼する。backend に直接到達できないリバースプロキシ背後でのみ有効化                                                    |
 | `BOT_RATE_LIMIT_ENABLED`        | -                          | `"true"` で Bot のレート制限有効化                                                                                                                         |
 | `BOT_RATE_LIMIT_COUNT`          | `15`                       | Bot(`/ext/*`)の制限リクエスト数(Bot単位)                                                                                                                   |
 | `BOT_RATE_LIMIT_TIMEOUT`        | `5`                        | Botのウィンドウ幅（秒）                                                                                                                                    |

@@ -8,6 +8,8 @@ services:
     environment:
       NODE_ENV: production
       DATABASE_URL: file:/app/data/giracle.db
+      # backend への到達経路は nginx のみのため、プロキシヘッダを信頼してよい
+      TRUST_PROXY: "true"
     volumes:
       - giracle-db:/app/data
       - giracle-storage:/app/STORAGE
