@@ -13,7 +13,7 @@ COPY src ./src
 COPY STORAGE/icon/default.png ./defaults/default-icon.png
 COPY STORAGE/icon/default.png ./STORAGE/icon/default.png
 
-# 本番用バイナリをビルド（package.json の build-linux を使用 → ./dist/server）
+# 本番用バンドルをビルド（package.json の build-bun-js を使用 → ./dist/server-bun.js）
 # RUN bun run build-linux
 RUN bun run build-bun-js
 
@@ -34,4 +34,4 @@ CMD set -e; \
       cp /app/defaults/default-icon.png /app/STORAGE/icon/default.png; \
     fi; \
     bun run db:migrate; \
-    bun ./dist/server.js
+    exec bun ./dist/server-bun.js
