@@ -38,3 +38,5 @@ biome.json
 drizzle.config.ts
 Dockerfile
 .dockerignore
+docker-compose.yml
+nginx
