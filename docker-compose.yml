@@ -2,6 +2,9 @@ services:
   backend:
     build: .
     restart: unless-stopped
+    # デバッグ用の直接アクセス。nginx を唯一の入口にする運用では削除する
+    ports:
+      - "3000:3000"
     env_file:
       - path: .env
         required: false
@@ -23,6 +26,9 @@ services:
       - backend
     ports:
       - "${NGINX_PORT:-80}:80"
+    # ホスト上のフロントエンドへ到達するため（Linux では host-gateway の明示が必須）
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
     networks:
