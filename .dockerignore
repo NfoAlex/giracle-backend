@@ -1,0 +1,42 @@
+# Git / IDE / 開発環境
+.git
+.gitignore
+.gitattributes
+.devcontainer
+.idea
+.DS_Store
+
+# 依存・ビルド成果物・テスト
+node_modules
+dist
+build
+coverage
+test
+bun.lockb
+*.log
+
+# 環境変数・秘密情報
+.env
+.env.*
+
+# ローカルSQLiteファイル
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+
+# アップロードファイル（デフォルトアイコンのみ含める）
+STORAGE/*
+!STORAGE/icon
+STORAGE/icon/*
+!STORAGE/icon/default.png
+
+# ドキュメント・開発設定
+README.md
+AGENTS.md
+biome.json
+drizzle.config.ts
+Dockerfile
+.dockerignore
+docker-compose.yml
+nginx

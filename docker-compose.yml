@@ -1,0 +1,43 @@
+services:
+  backend:
+    build: .
+    restart: unless-stopped
+    # デバッグ用。TRUST_PROXY 有効時にX-Real-IPを外部から偽装されないようループバック限定
+    ports:
+      - "127.0.0.1:3000:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: file:/app/data/giracle.db
+      # 外部からの到達経路は nginx のみ(3000 はホストのループバック限定)なので信頼してよい
+      TRUST_PROXY: "true"
+    volumes:
+      - giracle-db:/app/data
+      - giracle-storage:/app/STORAGE
+    networks:
+      - giracle-network
+
+  nginx:
+    image: nginx:1-alpine
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${NGINX_PORT:-80}:80"
+    # ホスト上のフロントエンドへ到達するため（Linux では host-gateway の明示が必須）
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - giracle-network
+
+volumes:
+  giracle-db:
+  giracle-storage:
+
+networks:
+  giracle-network:
+    name: giracle-network

@@ -283,11 +283,15 @@ export namespace Middleware {
 
       //未ログイン(または無効トークン)の場合は状態を設定しIPアドレス等をキーにする
       if (isAnonymous) {
-        const socketAddress = server?.requestIP(request);
-        if (socketAddress === null || socketAddress === undefined) {
+        //TRUST_PROXY=true ならプロキシヘッダから実IPを採る(nginx背後で全員が同一IPになるのを防ぐ)
+        const clientIp =
+          Util.getClientIPAddress(request) ??
+          server?.requestIP(request)?.address; //fallback
+
+        if (clientIp === undefined) {
           return status(500, "somethin went wrong :(");
         }
-        key = socketAddress.address;
+        key = clientIp;
 
         //IPアドレスが既にブロックされているか確認
         const blockedIP = await QueryBlockedIPAddress.getSingle({
