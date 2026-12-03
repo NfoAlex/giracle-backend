@@ -7,13 +7,12 @@ export default function getClientIPAddress(
   //リクエスト時に読む(テストで環境変数を切り替えられるようにするため)
   if (process.env.TRUST_PROXY !== "true") return undefined;
 
-  //X-Forwarded-For は "client, proxy1, ..." 形式。右端だけが直前プロキシ(nginx)が付与した
-  //実接続元で、それより左はクライアントが偽装可能なため右端の1件だけを採用する
-  //nginxの $proxy_add_x_forwarded_for は必ず自分の観測IPを追記するので空にはならない
-  const forwarded = request.headers.get("x-forwarded-for");
-  const last = forwarded?.split(",").pop()?.trim();
+  //nginx が proxy_set_header X-Real-IP $remote_addr で必ず上書きする単一値。
+  //X-Forwarded-For と違いクライアントの値が残らないため、nginx 経由なら偽装できない。
+  //ただし backend に直接到達できる構成では自由に付けられるので、公開範囲は nginx に限定すること
+  const realIp = request.headers.get("x-real-ip");
 
-  if (last !== undefined && isIP(last) !== 0) return last;
+  if (realIp !== null && isIP(realIp) !== 0) return realIp;
 
   return undefined;
 }
