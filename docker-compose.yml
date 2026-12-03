@@ -2,16 +2,16 @@ services:
   backend:
     build: .
     restart: unless-stopped
-    # デバッグ用の直接アクセス。nginx を唯一の入口にする運用では削除する
+    # デバッグ用。TRUST_PROXY 有効時にX-Real-IPを外部から偽装されないようループバック限定
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     env_file:
       - path: .env
         required: false
     environment:
       NODE_ENV: production
       DATABASE_URL: file:/app/data/giracle.db
-      # backend への到達経路は nginx のみのため、プロキシヘッダを信頼してよい
+      # 外部からの到達経路は nginx のみ(3000 はホストのループバック限定)なので信頼してよい
       TRUST_PROXY: "true"
     volumes:
       - giracle-db:/app/data
