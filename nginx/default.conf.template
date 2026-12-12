@@ -25,6 +25,11 @@ server {
         proxy_read_timeout 3600s;
     }
 
+    # /api 末尾スラッシュなしは API ではないのでフロントへ落とさず 404 にする
+    location = /api {
+        return 404;
+    }
+
     # バックエンド API (/api/xxx → backend の /xxx)
     location /api/ {
         set $backend_upstream http://backend:3000;
