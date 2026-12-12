@@ -24,13 +24,17 @@ services:
     restart: unless-stopped
     depends_on:
       - backend
+    environment:
+      # resolv.conf の nameserver を NGINX_LOCAL_RESOLVERS としてテンプレートへ埋め込む(entrypoint の機構)
+      NGINX_ENTRYPOINT_LOCAL_RESOLVERS: "1"
     ports:
       - "${NGINX_PORT:-80}:80"
     # ホスト上のフロントエンドへ到達するため（Linux では host-gateway の明示が必須）
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
-      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      # default.conf.template は起動時に /etc/nginx/conf.d/default.conf へ生成される
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
     networks:
       - giracle-network
 

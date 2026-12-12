@@ -41,7 +41,27 @@ bun ./src/db/seeds.ts #初期データの挿入
 bun dev
 ```
 
+### Docker/Podman で起動する
+
+`docker-compose.yml` で backend と nginx が起動します。フロントエンドはコンテナ化していないため、ホスト側で事前に起動しておいてください。
+
+- フロントエンド（別リポジトリ giracle-frontend-solid）をホストの `0.0.0.0:4173` で listen させる（nginx が `host.docker.internal:4173` へ転送する。`127.0.0.1` では届かない）。起動していない場合 `/` は 502 になりますが、API (`/api/`) は使えます
+- 公開ポートは `NGINX_PORT` で変更できます（既定 80）
+
+```bash
+docker compose up -d --build   # Podman の場合は podman compose up -d --build
+```
+
+- `.env` は任意ですが、本番では `RATE_LIMIT_ENABLED=true` を入れてください（未設定だとレート制限が無効で、ログインへの総当たりが無防備になります。`TRUST_PROXY=true` は compose 側で設定済みです）。VAPID 鍵は任意で、未設定なら Web Push が無効化されます
+- 同一オリジン（nginx 経由）でフロントと API を配信する構成のため、`CORS_ORIGIN` は不要です
+- DB とアップロードファイルは名前付きボリューム `giracle-db` / `giracle-storage` に保存されます（バックアップ対象。`docker compose down -v` で消えます）
+- backend の 3000 番はデバッグ用に `127.0.0.1` 限定で公開しています。`TRUST_PROXY` を有効にする前提のため、外部から直接到達できる形にはしないでください
+- nginx は 80 番平文のみです。インターネットに公開する場合は手前に TLS 終端（TLS 終端用リバースプロキシ等）を置き、80 番を直接公開しないでください（セッショントークンが平文で流れます）。LAN 内での運用に限定するのが基本です
+
+更新は `docker compose up -d --build` の再実行で行います（backend が再作成されても nginx は名前を再解決します）。
+
 ---
+
 
 ## ディレクトリ構成
 
