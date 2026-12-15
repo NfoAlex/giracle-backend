@@ -12,9 +12,9 @@ function request(path: string, init: RequestInit = {}): Promise<Response> {
 }
 
 describe("CORS", () => {
-  it("許可外Originのブラウザfetchは403でACAOを返さない", async () => {
+  it("許可外Originは403でACAOを返さない", async () => {
     const res = await request("/cors-test-nonexistent", {
-      headers: { origin: DISALLOWED_ORIGIN, "sec-fetch-mode": "cors" },
+      headers: { origin: DISALLOWED_ORIGIN },
     });
 
     expect(res.status).toBe(403);
@@ -26,7 +26,6 @@ describe("CORS", () => {
       method: "OPTIONS",
       headers: {
         origin: DISALLOWED_ORIGIN,
-        "sec-fetch-mode": "cors",
         "access-control-request-method": "POST",
       },
     });
@@ -40,7 +39,6 @@ describe("CORS", () => {
       method: "OPTIONS",
       headers: {
         origin: ALLOWED_ORIGIN,
-        "sec-fetch-mode": "cors",
         "access-control-request-method": "POST",
       },
     });
@@ -50,37 +48,66 @@ describe("CORS", () => {
     expect(res.headers.get("access-control-allow-credentials")).toBe("true");
   });
 
-  it("許可Originのブラウザfetchは403にせずACAOを返す", async () => {
+  it("許可Originは403にせずACAOを返す", async () => {
     const res = await request("/cors-test-nonexistent", {
-      headers: { origin: ALLOWED_ORIGIN, "sec-fetch-mode": "cors" },
+      headers: { origin: ALLOWED_ORIGIN },
     });
 
     expect(res.status).toBe(404);
     expect(res.headers.get("access-control-allow-origin")).toBe(ALLOWED_ORIGIN);
   });
 
-  it("Sec-Fetch-Modeがcorsでなければ許可外Originでも403にしない", async () => {
+  it("Originが無ければ403にしない", async () => {
+    const res = await request("/cors-test-nonexistent");
+
+    expect(res.status).toBe(404);
+  });
+
+  it("X-Forwarded-ProtoとHostがOriginと一致する同一オリジンは403にしない", async () => {
+    const origin = "http://localhost:8080";
     const res = await request("/cors-test-nonexistent", {
-      headers: { origin: DISALLOWED_ORIGIN },
+      headers: {
+        origin,
+        "sec-fetch-mode": "cors",
+        "x-forwarded-proto": "http",
+        host: "localhost:8080",
+      },
     });
 
     expect(res.status).toBe(404);
   });
 
-  it("Originが無ければブラウザfetchでも403にしない", async () => {
+  it("HostがOriginと一致しなければ403にする", async () => {
     const res = await request("/cors-test-nonexistent", {
-      headers: { "sec-fetch-mode": "cors" },
+      headers: {
+        origin: "http://localhost:8080",
+        "sec-fetch-mode": "cors",
+        "x-forwarded-proto": "http",
+        host: "localhost:8081",
+      },
     });
 
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(403);
   });
 
-  it("/ext配下はブラウザfetch形式でもCORSガードを除外する", async () => {
+  it("X-Forwarded-ProtoがOriginと一致しなければ403にする", async () => {
+    const res = await request("/cors-test-nonexistent", {
+      headers: {
+        origin: "https://localhost:8080",
+        "sec-fetch-mode": "cors",
+        "x-forwarded-proto": "http",
+        host: "localhost:8080",
+      },
+    });
+
+    expect(res.status).toBe(403);
+  });
+
+  it("/ext配下はCORSガードを除外する", async () => {
     const res = await request("/ext/message/send", {
       method: "POST",
       headers: {
         origin: DISALLOWED_ORIGIN,
-        "sec-fetch-mode": "cors",
         "content-type": "application/json",
       },
       body: JSON.stringify({}),
@@ -91,7 +118,7 @@ describe("CORS", () => {
 
   it("/ext完全一致も除外する", async () => {
     const res = await request("/ext", {
-      headers: { origin: DISALLOWED_ORIGIN, "sec-fetch-mode": "cors" },
+      headers: { origin: DISALLOWED_ORIGIN },
     });
 
     expect(res.status).toBe(404);
@@ -99,7 +126,7 @@ describe("CORS", () => {
 
   it("/extで始まるだけの別パスは除外しない", async () => {
     const res = await request("/extension", {
-      headers: { origin: DISALLOWED_ORIGIN, "sec-fetch-mode": "cors" },
+      headers: { origin: DISALLOWED_ORIGIN },
     });
 
     expect(res.status).toBe(403);
