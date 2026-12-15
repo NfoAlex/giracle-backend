@@ -162,6 +162,9 @@ describe("GET /server/config", () => {
     const j = await res.json();
     expect(res.ok).toBe(true);
     expect(j.data.isFirstUser).toBeFalse();
+    // defaultJoinChannel はレスポンスに含めない
+    expect(j.data.defaultJoinChannel).toBeUndefined();
+    expect(j.data.id).toBeUndefined();
   });
 });
 
