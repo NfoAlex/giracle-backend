@@ -53,15 +53,17 @@ export const app = new Elysia({
   .onRequest(({ request }) => {
     if (ALLOWED_ORIGINS.length === 0) return;
 
+    const origin = request.headers.get("origin");
+    if (!origin || ALLOWED_ORIGINS.includes(origin)) return;
+
+    // nginxが上書きするヘッダから外部オリジンを復元し、同一オリジンは対象外
+    const proto = request.headers.get("x-forwarded-proto");
+    const host = request.headers.get("host");
+    if (proto && host && origin === `${proto}://${host}`) return;
+
     // /ext（Bot API・/ext/ws）はCORS対象外
     const path = new URL(request.url).pathname;
     if (path.startsWith("/ext/") || path === "/ext") return;
-
-    // CORS検査はブラウザのcross-origin fetchのみ
-    if (request.headers.get("sec-fetch-mode") !== "cors") return;
-
-    const origin = request.headers.get("origin");
-    if (!origin || ALLOWED_ORIGINS.includes(origin)) return;
 
     return status(403, "Forbidden");
   })
