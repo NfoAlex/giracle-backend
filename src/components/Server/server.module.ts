@@ -6,12 +6,12 @@ export const server = new Elysia({ prefix: "/server" })
   .get(
     "/config",
     async () => {
-      const { config, isFirstUser, defaultJoinChannel } =
+      const { config, isFirstUser } =
         await ServiceServer.Config();
 
       return {
         message: "Server config fetched",
-        data: { ...config, isFirstUser, defaultJoinChannel, id: undefined }, // idは返さない,
+        data: { ...config, isFirstUser, id: undefined }, // idは返さない,
       };
     },
     {
