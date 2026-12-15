@@ -25,20 +25,16 @@ export {
   reloadServerConfig,
 } from "./init";
 
+const ALLOWED_ORIGINS = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)
+  : [];
+
 export const app = new Elysia({
   //16MB
   serve: { maxRequestBodySize: 16 * 1024 * 1024 },
 })
-  .use(
-    cors({
-      origin: process.env.CORS_ORIGIN
-        ? process.env.CORS_ORIGIN.split(",")
-            .map((s) => s.trim())
-            .filter(Boolean)
-        : false,
-      credentials: true,
-    }),
-  )
   .onError(({ error, code }) => {
     if (code === "NOT_FOUND") return status(404, "Not Found :(");
     if (process.env.NODE_ENV !== "test") {
@@ -54,6 +50,27 @@ export const app = new Elysia({
   //(scopedミドルウェアは後から登録したルートにしか効かない)
   .use(extWsHandler)
   .use(ext)
+  .onRequest(({ request }) => {
+    if (ALLOWED_ORIGINS.length === 0) return;
+
+    // /ext（Bot API・/ext/ws）はCORS対象外
+    const path = new URL(request.url).pathname;
+    if (path.startsWith("/ext/") || path === "/ext") return;
+
+    // CORS検査はブラウザのcross-origin fetchのみ
+    if (request.headers.get("sec-fetch-mode") !== "cors") return;
+
+    const origin = request.headers.get("origin");
+    if (!origin || ALLOWED_ORIGINS.includes(origin)) return;
+
+    return status(403, "Forbidden");
+  })
+  .use(
+    cors({
+      origin: ALLOWED_ORIGINS.length ? ALLOWED_ORIGINS : false,
+      credentials: true,
+    }),
+  )
   .use(
     process.env.RATE_LIMIT_ENABLED === "true"
       ? Middleware.RateLimiter
