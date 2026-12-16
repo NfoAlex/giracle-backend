@@ -348,6 +348,15 @@ export namespace Middleware {
   // 1メッセージあたりのプレビュー生成上限 (外部fetch増幅対策。超過分は保存のみ)
   const URL_PREVIEW_MAX_PER_MESSAGE = 10;
 
+  // バッククォートで囲まれたスニペット(コードブロック/インラインコード)を空白に置換する
+  // スニペット内のURLは例示・引用目的なのでプレビュー対象から除外する
+  const stripCodeSnippet = (text: string): string =>
+    text
+      // コードブロックを先に除去 (閉じられていない場合は末尾まで)
+      .replace(/```[\s\S]*?(?:```|$)/g, " ")
+      // 続いてインラインコードを除去 (改行をまたぐものは対象外)
+      .replace(/`[^`\n]*`/g, " ");
+
   export const UrlPreviewControl = new Elysia({ name: "urlPreviewControl" })
     .guard({
       body: t.Object({
@@ -375,8 +384,12 @@ export namespace Middleware {
               /https?:\/\/[-_.!~*'()a-zA-Z0-9;/?:@&=+$,%#　-ヾ一-龠！-￣]+/g;
 
             // 重複したURLを排除（同じURLのOGPを何度も取得しないようにする）
+            // バッククォートで囲ったスニペット内のURLはプレビューしない
+            const previewTargetContent = stripCodeSnippet(
+              messageData.content ?? "",
+            );
             let urlMatched = [
-              ...new Set(messageData.content?.match(urlRegex) ?? []),
+              ...new Set(previewTargetContent.match(urlRegex) ?? []),
             ];
 
             if (urlMatched.length === 0 && !messageData.isEdited) return;

@@ -1494,6 +1494,70 @@ describe("/message/send", async () => {
     expect(getJ.data.MessageUrlPreview.length).toBe(2);
   });
 
+  it("インラインコード内のURLはプレビューしない", async () => {
+    const res = await FETCH({
+      path: "/message/send",
+      method: "POST",
+      body: {
+        channelId: "TESTCHANNEL1",
+        message: "`https://example.com` はサンプルです",
+      },
+    });
+    const j = await res.json();
+    expect(j.message).toBe("Message sent");
+    await Bun.sleep(500);
+
+    const getRes = await FETCH({
+      path: `/message/${j.data.id}`,
+      method: "GET",
+    });
+    const getJ = await getRes.json();
+    expect(getJ.data.MessageUrlPreview.length).toBe(0);
+  });
+
+  it("コードブロック内のURLはプレビューしない", async () => {
+    const res = await FETCH({
+      path: "/message/send",
+      method: "POST",
+      body: {
+        channelId: "TESTCHANNEL1",
+        message: "```\nhttps://example.com\nhttps://example.org\n```",
+      },
+    });
+    const j = await res.json();
+    expect(j.message).toBe("Message sent");
+    await Bun.sleep(500);
+
+    const getRes = await FETCH({
+      path: `/message/${j.data.id}`,
+      method: "GET",
+    });
+    const getJ = await getRes.json();
+    expect(getJ.data.MessageUrlPreview.length).toBe(0);
+  });
+
+  it("コードスニペット外のURLのみプレビューする", async () => {
+    const res = await FETCH({
+      path: "/message/send",
+      method: "POST",
+      body: {
+        channelId: "TESTCHANNEL1",
+        message: "`https://example.com` と https://example.org",
+      },
+    });
+    const j = await res.json();
+    expect(j.message).toBe("Message sent");
+    await Bun.sleep(500);
+
+    const getRes = await FETCH({
+      path: `/message/${j.data.id}`,
+      method: "GET",
+    });
+    const getJ = await getRes.json();
+    expect(getJ.data.MessageUrlPreview.length).toBe(1);
+    expect(getJ.data.MessageUrlPreview[0].url).toBe("https://example.org");
+  });
+
   it("同一URL重複記載メッセージ送信（Setによりdedupeされ1件のみ）", async () => {
     const res = await FETCH({
       path: "/message/send",
