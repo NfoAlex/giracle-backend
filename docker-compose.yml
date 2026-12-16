@@ -26,3 +26,4 @@ volumes:
 networks:
   giracle-network:
     name: giracle-network
+    external: true
