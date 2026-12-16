@@ -43,10 +43,10 @@ bun dev
 
 ### Docker/Podman で起動する
 
-`docker-compose.yml` で backend と nginx が起動します。フロントエンドはコンテナ化していないため、ホスト側で事前に起動しておいてください。
+`docker-compose.yml` で backend のみ起動します。フロントエンドと nginx は別リポジトリ giracle-frontend-solid 側の `compose.yaml` で起動し、こちらの backend と external ネットワーク `giracle-network` を共有します。
 
-- フロントエンド（別リポジトリ giracle-frontend-solid）をホストの `0.0.0.0:4173` で listen させる（nginx が `host.docker.internal:4173` へ転送する。`127.0.0.1` では届かない）。起動していない場合 `/` は 502 になりますが、API (`/api/`) は使えます
-- 公開ポートは `NGINX_PORT` で変更できます（既定 80）
+- 先にこのリポジトリで backend を起動して `giracle-network` を作成し、その後に giracle-frontend-solid 側で `docker compose up -d --build` を実行してください
+- 公開ポートは giracle-frontend-solid 側の `.env` の `NGINX_PORT` で変更できます（既定 80）
 
 ```bash
 docker compose up -d --build   # Podman の場合は podman compose up -d --build
@@ -58,7 +58,7 @@ docker compose up -d --build   # Podman の場合は podman compose up -d --buil
 - backend の 3000 番はデバッグ用に `127.0.0.1` 限定で公開しています。`TRUST_PROXY` を有効にする前提のため、外部から直接到達できる形にはしないでください
 - nginx は 80 番平文のみです。インターネットに公開する場合は手前に TLS 終端（TLS 終端用リバースプロキシ等）を置き、80 番を直接公開しないでください（セッショントークンが平文で流れます）。LAN 内での運用に限定するのが基本です
 
-更新は `docker compose up -d --build` の再実行で行います（backend が再作成されても nginx は名前を再解決します）。
+更新は各リポジトリで `docker compose up -d --build` を再実行します（backend が再作成されても nginx は名前を再解決します）。
 
 ---
 
