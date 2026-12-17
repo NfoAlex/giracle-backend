@@ -441,6 +441,7 @@ export namespace Middleware {
               const bytes = await Util.readResponseBodyWithByteLimit(
                 fetched.response,
                 URL_PREVIEW_MAX_HTML_BYTES,
+                "</head>", //headで打ち切る (YouTube等はbodyが1MiB超)
               );
               if (bytes === null) {
                 throw new Error(`HTML read failed for ${url}`);
