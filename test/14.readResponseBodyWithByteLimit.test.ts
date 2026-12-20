@@ -39,6 +39,43 @@ describe("ReadResponseBodyWithByteLimit", () => {
     expect(new TextDecoder().decode(bytes as Uint8Array)).toBe("</head>");
   });
 
+  it("マーカーが大文字でも打ち切れる", async () => {
+    const res = streamResponse([
+      "<html><HEAD>og</HE",
+      `AD><body>${"x".repeat(4096)}`,
+    ]);
+    const bytes = await ReadResponseBodyWithByteLimit(
+      res,
+      10 * 1024,
+      "</head>",
+    );
+    expect(bytes).not.toBeNull();
+    expect(new TextDecoder().decode(bytes as Uint8Array)).toBe(
+      "<html><HEAD>og</HEAD>",
+    );
+  });
+
+  it("マーカー指定時にマーカーがなく上限超過ならnull", async () => {
+    const res = streamResponse(["<html><head>", "x".repeat(2048)]);
+    expect(
+      await ReadResponseBodyWithByteLimit(res, 1024, "</head>"),
+    ).toBeNull();
+  });
+
+  it("マーカー終端がmaxBytesを超えるならnull", async () => {
+    const res = streamResponse([`${"x".repeat(1024)}</head>`]);
+    expect(
+      await ReadResponseBodyWithByteLimit(res, 1024, "</head>"),
+    ).toBeNull();
+  });
+
+  it("チャンクがmaxBytesを超えてもマーカー終端がmaxBytes以内なら返す", async () => {
+    const res = streamResponse([`abc</head>${"x".repeat(2048)}`]);
+    const bytes = await ReadResponseBodyWithByteLimit(res, 10, "</head>");
+    expect(bytes).not.toBeNull();
+    expect(new TextDecoder().decode(bytes as Uint8Array)).toBe("abc</head>");
+  });
+
   it("マーカー未指定なら上限超過でnull", async () => {
     const res = streamResponse(["x".repeat(2048)]);
     expect(await ReadResponseBodyWithByteLimit(res, 1024)).toBeNull();
