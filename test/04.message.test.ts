@@ -1424,6 +1424,35 @@ describe("/message/send", async () => {
     expect(getJ.data.MessageUrlPreview[0].title).toBe("Mock OG Title");
   });
 
+  it("正常 :: body込みで2MiB超でもheadが2MiB以内ならOGPを取得", async () => {
+    const bigUrl = `https://example.com/big-head-${crypto.randomUUID()}`;
+    const body = `<html><head>${"x".repeat(1100 * 1024)}</head><body>${"y".repeat(2 * 1024 * 1024)}</body></html>`;
+    safeFetchStubs.set(bigUrl, { status: 200, body });
+
+    try {
+      const res = await FETCH({
+        path: "/message/send",
+        method: "POST",
+        body: {
+          channelId: "TESTCHANNEL1",
+          message: `Check this out ${bigUrl}`,
+        },
+      });
+      const j = await res.json();
+      expect(j.message).toBe("Message sent");
+      await Bun.sleep(500);
+
+      const getJ = await (
+        await FETCH({ path: `/message/${j.data.id}`, method: "GET" })
+      ).json();
+      expect(getJ.data.MessageUrlPreview.length).toBe(1);
+      expect(getJ.data.MessageUrlPreview[0].url).toBe(bigUrl);
+      expect(getJ.data.MessageUrlPreview[0].title).toBe("Mock OG Title");
+    } finally {
+      safeFetchStubs.delete(bigUrl);
+    }
+  });
+
   it("IPアドレスのURL含むメッセージ送信", async () => {
     const res = await FETCH({
       path: "/message/send",
@@ -1583,7 +1612,7 @@ describe("/message/send", async () => {
   it("ogsがエラーを返すURL含むメッセージ送信（プレビュー未挿入）", async () => {
     safeFetchStubs.set("https://example.com/ogs-error", {
       status: 200,
-      body: "<html><head></head><body>ogs-error-marker</body></html>",
+      body: "<html><head>ogs-error-marker</head><body></body></html>",
     });
 
     try {
@@ -1791,7 +1820,7 @@ describe("/message/send", async () => {
     // fxtwitterはOGP用HTMLを直接返す。追跡除外の検証用に200固定
     safeFetchStubs.set(fxtwitterUrl, {
       status: 200,
-      body: "<html><head></head><body>fxtwitter-marker</body></html>",
+      body: "<html><head>fxtwitter-marker</head><body></body></html>",
     });
 
     try {

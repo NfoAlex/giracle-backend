@@ -343,7 +343,7 @@ export namespace Middleware {
     });
 
   // OGP解析用HTMLの読み込み上限 (巨大HTML/gzip bombによるOOM対策)
-  const URL_PREVIEW_MAX_HTML_BYTES = 1 * 1024 * 1024;
+  const URL_PREVIEW_MAX_HTML_BYTES = 2 * 1024 * 1024;
 
   // 1メッセージあたりのプレビュー生成上限 (外部fetch増幅対策。超過分は保存のみ)
   const URL_PREVIEW_MAX_PER_MESSAGE = 10;
@@ -441,6 +441,7 @@ export namespace Middleware {
               const bytes = await Util.readResponseBodyWithByteLimit(
                 fetched.response,
                 URL_PREVIEW_MAX_HTML_BYTES,
+                "</head>", //headで打ち切る (YouTube等はbodyが1MiB超)
               );
               if (bytes === null) {
                 throw new Error(`HTML read failed for ${url}`);
