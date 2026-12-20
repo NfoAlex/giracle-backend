@@ -1610,9 +1610,9 @@ describe("/message/send", async () => {
     }
   });
 
-  // HTML読み込み上限 (1MB) の境界。上限超過は失敗扱いでプレビューを作らない
+  // HTML読み込み上限 (2MB) の境界。上限超過は失敗扱いでプレビューを作らない
   // 巨大HTML/gzip bombによるOOM対策の回帰テスト
-  const HTML_BYTE_LIMIT = 1 * 1024 * 1024;
+  const HTML_BYTE_LIMIT = 2 * 1024 * 1024;
   for (const [label, bodySize, expectedCount] of [
     ["上限ちょうど", HTML_BYTE_LIMIT, 1],
     ["上限超過", HTML_BYTE_LIMIT + 1, 0],
