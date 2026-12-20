@@ -1424,9 +1424,9 @@ describe("/message/send", async () => {
     expect(getJ.data.MessageUrlPreview[0].title).toBe("Mock OG Title");
   });
 
-  it("正常 :: headが1MiB以上あるHTMLでもOGPを取得", async () => {
+  it("正常 :: body込みで2MiB超でもheadが2MiB以内ならOGPを取得", async () => {
     const bigUrl = `https://example.com/big-head-${crypto.randomUUID()}`;
-    const body = `<html><head>${"x".repeat(900 * 1024)}</head><body>${"y".repeat(900 * 1024)}</body></html>`;
+    const body = `<html><head>${"x".repeat(1100 * 1024)}</head><body>${"y".repeat(2 * 1024 * 1024)}</body></html>`;
     safeFetchStubs.set(bigUrl, { status: 200, body });
 
     try {
