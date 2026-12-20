@@ -1,6 +1,6 @@
 const encoder = new TextEncoder();
 
-// バイト列中のマーカー開始位置（見つからなければ -1）
+/** haystack 内で needle が最初に一致する開始位置（なければ -1） */
 function indexOfBytes(haystack: Uint8Array, needle: Uint8Array): number {
   outer: for (let i = 0; i <= haystack.length - needle.length; i++) {
     for (let j = 0; j < needle.length; j++) {
@@ -11,13 +11,35 @@ function indexOfBytes(haystack: Uint8Array, needle: Uint8Array): number {
   return -1;
 }
 
+/** 2つのバイト列を連結する */
+function concatBytes(a: Uint8Array, b: Uint8Array): Uint8Array {
+  if (a.byteLength === 0) return b;
+  const merged = new Uint8Array(a.byteLength + b.byteLength);
+  merged.set(a, 0);
+  merged.set(b, a.byteLength);
+  return merged;
+}
+
+/** 到着順のチャンクから先頭 limit バイトだけを結合して返す */
+function joinChunks(chunks: Uint8Array[], limit: number): Uint8Array {
+  const bytes = new Uint8Array(limit);
+  let offset = 0;
+  for (const chunk of chunks) {
+    if (offset >= limit) break;
+    const part = chunk.subarray(0, Math.min(chunk.byteLength, limit - offset));
+    bytes.set(part, offset);
+    offset += part.byteLength;
+  }
+  return bytes;
+}
+
 /**
- * レスポンスボディを最大バイト数まで読み込む
- * 上限を超えた場合は打ち切らずに破棄し、読み込みに失敗した場合とあわせてnullを返す
+ * レスポンスボディを最大バイト数まで読み込む(URLプレビュー用)
+ * 上限を超えた場合は打ち切らずに破棄し、読み込みに失敗した場合とあわせて null を返す
  * @param response
  * @param maxBytes 読み込みを許可する最大バイト数
- * @param stopAt 見つかった時点で読み込みを打ち切るASCII文字列(終端を含む)。未指定なら打ち切らない
- *   マーカーがmaxBytesをまたぐチャンク内にあっても、その終端までを返す
+ * @param stopAt 見つかった時点で読み込みを打ち切るASCII文字列（終端を含む）。未指定なら打ち切らない
+ *   マーカーが maxBytes をまたぐチャンク内にあっても、その終端までを返す
  */
 export default async function ReadResponseBodyWithByteLimit(
   response: Response,
@@ -28,84 +50,44 @@ export default async function ReadResponseBodyWithByteLimit(
 
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
-  let total = 0;
-  const marker = stopAt ? encoder.encode(stopAt) : undefined;
-  //チャンク境界をまたぐマーカー検出用に前チャンク末尾を保持
-  const keep = marker ? marker.byteLength - 1 : 0;
-  let tail = new Uint8Array(0);
+  let totalSize = 0;
 
-  //先頭limitバイトだけを結合して返す
-  const joinUntil = (limit: number) => {
-    const bytes = new Uint8Array(limit);
-    let offset = 0;
-    for (const chunk of chunks) {
-      if (offset >= limit) break;
-      const part = chunk.subarray(
-        0,
-        Math.min(chunk.byteLength, limit - offset),
-      );
-      bytes.set(part, offset);
-      offset += part.byteLength;
-    }
-    return bytes;
-  };
+  const marker = stopAt ? encoder.encode(stopAt) : undefined;
+  const keepTailLength = marker ? marker.byteLength - 1 : 0;
+  let tail = new Uint8Array(0);
 
   try {
     while (true) {
+      // 1. 次チャンクを読む
       const { done, value } = await reader.read();
       if (done) break;
 
+      // 2. 返り値用に蓄積し、合計サイズを更新する
       chunks.push(value);
-      total += value.byteLength;
+      totalSize += value.byteLength;
 
+      // 3. マーカーが指定されていれば、前チャンク末尾とつないで検索する
       if (marker && marker.byteLength > 0) {
-        const chunkStart = total - value.byteLength;
-        let cut = -1;
+        const searchArea = concatBytes(tail, value);
+        const matchStart = indexOfBytes(searchArea, marker);
 
-        //前チャンク末尾との境界をまたぐ一致
-        if (tail.byteLength > 0) {
-          const head = value.subarray(0, Math.min(value.byteLength, keep));
-          const window = new Uint8Array(tail.byteLength + head.byteLength);
-          window.set(tail, 0);
-          window.set(head, tail.byteLength);
-          const idx = indexOfBytes(window, marker);
-          if (idx !== -1 && idx + marker.byteLength > tail.byteLength) {
-            cut = chunkStart + (idx + marker.byteLength - tail.byteLength);
-          }
-        }
-
-        //境界側が無ければチャンク内の一致
-        if (cut === -1) {
-          const inValue = indexOfBytes(value, marker);
-          if (inValue !== -1) {
-            cut = chunkStart + inValue + marker.byteLength;
-          }
-        }
-
-        if (cut !== -1) {
+        if (matchStart !== -1) {
+          const searchStartOffset = totalSize - searchArea.byteLength;
+          const cutIndex = searchStartOffset + matchStart + marker.byteLength;
           await reader.cancel().catch(() => {});
-          return joinUntil(cut);
+          return joinChunks(chunks, cutIndex);
         }
 
-        //次チャンクとの境界検索用に末尾keepバイトを保持
-        const keepBytes = Math.min(keep, tail.byteLength + value.byteLength);
-        const nextTail = new Uint8Array(keepBytes);
-        const fromValue = Math.min(value.byteLength, keepBytes);
-        nextTail.set(
-          value.subarray(value.byteLength - fromValue),
-          keepBytes - fromValue,
+        // 次チャンクとの境界またぎ検出用に末尾だけ残す
+        const nextTailStart = Math.max(
+          0,
+          searchArea.byteLength - keepTailLength,
         );
-        if (keepBytes > fromValue) {
-          nextTail.set(
-            tail.subarray(tail.byteLength - (keepBytes - fromValue)),
-            0,
-          );
-        }
-        tail = nextTail;
+        tail = searchArea.slice(nextTailStart);
       }
 
-      //Content-Length未申告・偽装に備えて読み込み中も上限を判定する
-      if (total > maxBytes) {
+      // 4. 上限超過なら残りを破棄して失敗扱いにする
+      if (totalSize > maxBytes) {
         await reader.cancel().catch(() => {});
         return null;
       }
@@ -115,5 +97,6 @@ export default async function ReadResponseBodyWithByteLimit(
     return null;
   }
 
-  return joinUntil(total);
+  // 5. 最後まで読めたので全量を返す
+  return joinChunks(chunks, totalSize);
 }
