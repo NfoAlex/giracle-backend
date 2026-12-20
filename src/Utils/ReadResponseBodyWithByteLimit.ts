@@ -26,9 +26,9 @@ function joinChunks(chunks: Uint8Array[], limit: number): Uint8Array {
   let offset = 0;
   for (const chunk of chunks) {
     if (offset >= limit) break;
-    const part = chunk.subarray(0, Math.min(chunk.byteLength, limit - offset));
-    bytes.set(part, offset);
-    offset += part.byteLength;
+    const view = chunk.subarray(0, Math.min(chunk.byteLength, limit - offset));
+    bytes.set(view, offset);
+    offset += view.byteLength;
   }
   return bytes;
 }
@@ -71,10 +71,11 @@ export default async function ReadResponseBodyWithByteLimit(
         const searchArea = concatBytes(tail, value);
         const matchStart = indexOfBytes(searchArea, marker);
 
+        //見つかったからjoinして返す
         if (matchStart !== -1) {
           const searchStartOffset = totalSize - searchArea.byteLength;
           const cutIndex = searchStartOffset + matchStart + marker.byteLength;
-          await reader.cancel().catch(() => {});
+          await reader.cancel().catch(() => {}); //readerを停止
           return joinChunks(chunks, cutIndex);
         }
 
