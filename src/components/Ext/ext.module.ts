@@ -117,7 +117,7 @@ export const ext = new Elysia({ prefix: "/ext" })
 
       //WSで通知、Botには通知しない
       server?.publish(
-        "GLOBAL",
+        `channel::${messageDeleted.channelId}`,
         JSON.stringify({
           signal: "message::MessageDeleted",
           data: {

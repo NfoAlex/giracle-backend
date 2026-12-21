@@ -226,7 +226,7 @@ export const message = new Elysia({ prefix: "/message" })
 
       //WSで通知
       server?.publish(
-        "GLOBAL",
+        `channel::${messageDeleted.channelId}`,
         JSON.stringify({
           signal: "message::MessageDeleted",
           data: {
