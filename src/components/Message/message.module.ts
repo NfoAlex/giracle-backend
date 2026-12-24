@@ -1,6 +1,7 @@
 import Elysia, { file, status, t } from "elysia";
 import { Middleware } from "../../Middlewares";
 import { Util } from "../../Util";
+import { ModelChannel } from "./message.model";
 import { ServiceMessage } from "./message.service";
 
 export const message = new Elysia({ prefix: "/message" })
@@ -22,6 +23,9 @@ export const message = new Elysia({ prefix: "/message" })
       detail: {
         description: "メッセージを単体で取得します",
         tags: ["Message"],
+      },
+      response: {
+        200: ModelChannel.getSuccess,
       },
     },
   )
