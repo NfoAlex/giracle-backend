@@ -1,13 +1,13 @@
 import { t } from "elysia";
 
 export const ModelChannel = {
-  ChannelJoinSuccess: t.Object({
+  JoinSuccess: t.Object({
     message: t.Literal("Channel joined"),
     data: t.Object({
       channelId: t.String(),
     }),
   }),
-  ChannelJoinError: {
+  JoinError: {
     alreadyJoined: t.Literal("Already joined"),
     channelNotFound: t.Literal("Channel not found"),
   },

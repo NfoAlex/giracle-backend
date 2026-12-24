@@ -45,9 +45,9 @@ export const channel = new Elysia({ prefix: "/channel" })
         tags: ["Channel"],
       },
       response: {
-        200: ModelChannel.ChannelJoinSuccess,
-        400: ModelChannel.ChannelJoinError.alreadyJoined,
-        404: ModelChannel.ChannelJoinError.channelNotFound,
+        200: ModelChannel.JoinSuccess,
+        400: ModelChannel.JoinError.alreadyJoined,
+        404: ModelChannel.JoinError.channelNotFound,
       },
     },
   )
