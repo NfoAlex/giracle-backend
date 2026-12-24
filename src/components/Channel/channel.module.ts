@@ -2,8 +2,8 @@ import Elysia, { t } from "elysia";
 import { NAME_MAX_LENGTH } from "../../Consts";
 import { Middleware } from "../../Middlewares";
 import { Util } from "../../Util";
-import { ServiceChannel } from "./channel.service";
 import { ModelChannel } from "./channel.model";
+import { ServiceChannel } from "./channel.service";
 
 export const channel = new Elysia({ prefix: "/channel" })
   .use(Middleware.CheckToken)

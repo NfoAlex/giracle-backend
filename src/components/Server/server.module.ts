@@ -6,8 +6,7 @@ export const server = new Elysia({ prefix: "/server" })
   .get(
     "/config",
     async () => {
-      const { config, isFirstUser } =
-        await ServiceServer.Config();
+      const { config, isFirstUser } = await ServiceServer.Config();
 
       return {
         message: "Server config fetched",
