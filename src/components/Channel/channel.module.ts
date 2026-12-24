@@ -3,6 +3,7 @@ import { NAME_MAX_LENGTH } from "../../Consts";
 import { Middleware } from "../../Middlewares";
 import { Util } from "../../Util";
 import { ServiceChannel } from "./channel.service";
+import { ModelChannel } from "./channel.model";
 
 export const channel = new Elysia({ prefix: "/channel" })
   .use(Middleware.CheckToken)
@@ -44,14 +45,9 @@ export const channel = new Elysia({ prefix: "/channel" })
         tags: ["Channel"],
       },
       response: {
-        200: t.Object({
-          message: t.Literal("Channel joined"),
-          data: t.Object({
-            channelId: t.String(),
-          }),
-        }),
-        400: t.Literal("Already joined"),
-        404: t.Literal("Channel not found"),
+        200: ModelChannel.ChannelJoinSuccess,
+        400: ModelChannel.ChannelJoinError.alreadyJoined,
+        404: ModelChannel.ChannelJoinError.channelNotFound,
       },
     },
   )
