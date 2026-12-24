@@ -87,7 +87,7 @@ export const channel = new Elysia({ prefix: "/channel" })
       },
       response: {
         200: ModelChannel.LeaveSuccess,
-        400: ModelChannel.LeaveError.notJoined,
+        404: ModelChannel.LeaveError.notJoined,
       },
     },
   )
