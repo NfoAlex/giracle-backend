@@ -86,10 +86,8 @@ export const channel = new Elysia({ prefix: "/channel" })
         tags: ["Channel"],
       },
       response: {
-        200: t.Object({
-          message: t.Literal("Channel left"),
-        }),
-        400: t.Literal("You are not joined this channel"),
+        200: ModelChannel.LeaveSuccess,
+        400: ModelChannel.LeaveError.notJoined,
       },
     },
   )
