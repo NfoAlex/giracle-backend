@@ -109,6 +109,10 @@ export const channel = new Elysia({ prefix: "/channel" })
         description: "チャンネル単体の情報を取得します",
         tags: ["Channel"],
       },
+      response: {
+        200: ModelChannel.GetInfoSuccess,
+        404: ModelChannel.GetInfoError.channelNotFound,
+      },
     },
   )
   .get(
@@ -125,6 +129,9 @@ export const channel = new Elysia({ prefix: "/channel" })
       detail: {
         description: "チャンネル一覧を取得します",
         tags: ["Channel"],
+      },
+      response: {
+        200: ModelChannel.ListSuccess,
       },
     },
   )
@@ -161,6 +168,14 @@ export const channel = new Elysia({ prefix: "/channel" })
         description: "チャンネルのメッセージ履歴を取得します",
         tags: ["Channel"],
       },
+      response: {
+        200: ModelChannel.GetHistorySuccess,
+        400: ModelChannel.GetHistoryError.invalidTimeFormat,
+        404: t.Union([
+          ModelChannel.GetHistoryError.channelNotFound,
+          ModelChannel.GetHistoryError.messageCursorNotFound,
+        ]),
+      },
     },
   )
   .get(
@@ -186,6 +201,10 @@ export const channel = new Elysia({ prefix: "/channel" })
         description:
           "チャンネル情報を検索します。queryは大小を区別しない前方一致、cursorChannelIdで継続取得(名前順・最大50件)",
         tags: ["Channel"],
+      },
+      response: {
+        200: ModelChannel.SearchSuccess,
+        400: ModelChannel.SearchError.cursorChannelNotFound,
       },
     },
   )
@@ -232,6 +251,12 @@ export const channel = new Elysia({ prefix: "/channel" })
         description: "チャンネルにユーザーを招待します",
         tags: ["Channel"],
       },
+      response: {
+        200: ModelChannel.InviteSuccess,
+        400: ModelChannel.InviteError.alreadyJoined,
+        403: ModelChannel.InviteError.notJoinedOrChannelNotFound,
+        404: ModelChannel.InviteError.userNotFound,
+      },
       checkRoleTerm: "manageChannel",
     },
   )
@@ -274,6 +299,11 @@ export const channel = new Elysia({ prefix: "/channel" })
       detail: {
         description: "チャンネルからユーザーをキックします",
         tags: ["Channel"],
+      },
+      response: {
+        200: ModelChannel.KickSuccess,
+        400: ModelChannel.KickError.cannotKickSelf,
+        403: ModelChannel.KickError.notJoined,
       },
       checkRoleTerm: "manageChannel",
     },
@@ -320,6 +350,11 @@ export const channel = new Elysia({ prefix: "/channel" })
         description: "チャンネル情報を更新します",
         tags: ["Channel"],
       },
+      response: {
+        200: ModelChannel.UpdateSuccess,
+        400: ModelChannel.UpdateError.noDataToUpdate,
+        404: ModelChannel.UpdateError.channelNotFound,
+      },
       checkRoleTerm: "manageChannel",
     },
   )
@@ -351,6 +386,9 @@ export const channel = new Elysia({ prefix: "/channel" })
         description: "チャンネルを作成します",
         tags: ["Channel"],
       },
+      response: {
+        200: ModelChannel.CreateSuccess,
+      },
       checkRoleTerm: "manageChannel",
     },
   )
@@ -371,6 +409,10 @@ export const channel = new Elysia({ prefix: "/channel" })
       detail: {
         description: "チャンネルを削除します",
         tags: ["Channel"],
+      },
+      response: {
+        200: ModelChannel.DeleteSuccess,
+        404: ModelChannel.DeleteError.channelNotFound,
       },
       checkRoleTerm: "manageChannel",
     },
