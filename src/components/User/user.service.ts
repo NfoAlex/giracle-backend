@@ -436,6 +436,9 @@ export namespace ServiceUser {
       name,
       selfIntroduction,
     });
+    if (userUpdated === undefined) {
+      throw status(404, "User not found");
+    }
 
     return userUpdated;
   };
