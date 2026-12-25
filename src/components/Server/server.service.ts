@@ -16,6 +16,7 @@ export namespace ServiceServer {
   export const Config = async () => {
     //サーバーの情報取得
     const config = await QueryServerConfig.getSingle();
+    if (config === undefined) throw status(500, "Server config not found");
     //最初のユーザーになるかどうか
     const secondUser = QueryUser.getSecondUser();
     const isFirstUser = secondUser === undefined;
