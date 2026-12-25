@@ -487,7 +487,12 @@ export namespace Middleware {
                     ...p,
                     messageId,
                   })),
-                });
+                }).catch((e) =>
+                  console.error(
+                    "Middlewares :: UrlPreviewControl : プレビューを保存できませんでした ",
+                    e,
+                  ),
+                );
               }
 
               const messageUpdated = await QueryMessage.getSingleWithPreviews({
