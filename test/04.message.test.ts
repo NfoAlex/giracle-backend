@@ -1610,6 +1610,30 @@ describe("/message/send", async () => {
     }
   });
 
+  // プレビュー保存前にメッセージが消えていると insertMany がFK制約違反で失敗する回帰テスト
+  it("プレビュー保存前にメッセージが削除されてもクラッシュしない", async () => {
+    const res = await FETCH({
+      path: "/message/send",
+      method: "POST",
+      body: {
+        channelId: "TESTCHANNEL1",
+        message: "Check this out https://example.com",
+      },
+    });
+    const j = await res.json();
+    expect(j.message).toBe("Message sent");
+
+    // afterResponse(setImmediate)より前に削除し、insertMany時に存在しない状態を作る
+    await db.delete(messages).where(eq(messages.id, j.data.id));
+    await Bun.sleep(500);
+
+    expect(
+      await db.query.messageUrlPreviews.findFirst({
+        where: eq(messageUrlPreviews.messageId, j.data.id),
+      }),
+    ).toBeUndefined();
+  });
+
   // HTML読み込み上限 (2MB) の境界。上限超過は失敗扱いでプレビューを作らない
   // 巨大HTML/gzip bombによるOOM対策の回帰テスト
   const HTML_BYTE_LIMIT = 2 * 1024 * 1024;
