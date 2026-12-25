@@ -1,6 +1,7 @@
 import Elysia, { file, status, t } from "elysia";
 import { Middleware } from "../../Middlewares";
 import { Util } from "../../Util";
+import { ModelMessage } from "./message.model";
 import { ServiceMessage } from "./message.service";
 
 export const message = new Elysia({ prefix: "/message" })
@@ -23,6 +24,10 @@ export const message = new Elysia({ prefix: "/message" })
         description: "メッセージを単体で取得します",
         tags: ["Message"],
       },
+      response: {
+        200: ModelMessage.GetSuccess,
+        404: ModelMessage.GetError.messageNotFound,
+      },
     },
   )
   .get(
@@ -40,6 +45,9 @@ export const message = new Elysia({ prefix: "/message" })
         description: "チャンネルごとの新着メッセージがあるかどうかを取得します",
         tags: ["Message"],
       },
+      response: {
+        200: ModelMessage.GetNewSuccess,
+      },
     },
   )
   .get(
@@ -56,6 +64,10 @@ export const message = new Elysia({ prefix: "/message" })
       detail: {
         description: "既読時間の設定を取得します",
         tags: ["Message"],
+      },
+      response: {
+        200: ModelMessage.GetReadTimeSuccess,
+        404: ModelMessage.GetReadTimeError.readTimeNotFound,
       },
     },
   )
@@ -94,6 +106,11 @@ export const message = new Elysia({ prefix: "/message" })
       detail: {
         description: "既読時間の設定を更新します",
         tags: ["Message"],
+      },
+      response: {
+        200: ModelMessage.UpdateReadTimeSuccess,
+        400: ModelMessage.UpdateReadTimeError.readTimeAlreadyNewer,
+        404: ModelMessage.UpdateReadTimeError.channelNotFound,
       },
     },
   )
@@ -141,6 +158,10 @@ export const message = new Elysia({ prefix: "/message" })
         description: "メッセージを検索します",
         tags: ["Message"],
       },
+      response: {
+        200: ModelMessage.SearchSuccess,
+        403: ModelMessage.SearchError.notAllowedToViewChannel,
+      },
     },
   )
   .post(
@@ -167,6 +188,16 @@ export const message = new Elysia({ prefix: "/message" })
         description: "ファイルをアップロードします",
         tags: ["Message"],
       },
+      response: {
+        200: ModelMessage.UploadFileSuccess,
+        400: t.Union([
+          ModelMessage.UploadFileError.fileRequired,
+          ModelMessage.UploadFileError.invalidChannelId,
+          ModelMessage.UploadFileError.notJoined,
+          ModelMessage.UploadFileError.fileTooLarge,
+          ModelMessage.UploadFileError.invalidFileType,
+        ]),
+      },
     },
   )
   .get(
@@ -192,6 +223,10 @@ export const message = new Elysia({ prefix: "/message" })
         description: "ファイルをアップロードします",
         tags: ["Message"],
       },
+      response: {
+        400: ModelMessage.GetFileError.hiddenInPrivateChannel,
+        404: ModelMessage.GetFileError.fileNotFound,
+      },
     },
   )
   .get(
@@ -216,6 +251,9 @@ export const message = new Elysia({ prefix: "/message" })
       detail: {
         description: "URLプレビュー用に圧縮されたサムネイルを取得します",
         tags: ["Message"],
+      },
+      response: {
+        400: ModelMessage.GetUrlThumbnailError.failedToFetchThumbnail,
       },
     },
   )
@@ -249,6 +287,11 @@ export const message = new Elysia({ prefix: "/message" })
         description: "メッセージを削除します",
         tags: ["Message"],
       },
+      response: {
+        200: ModelMessage.DeleteSuccess,
+        403: ModelMessage.DeleteError.notOwner,
+        404: ModelMessage.DeleteError.messageNotFound,
+      },
     },
   )
   .post(
@@ -279,6 +322,12 @@ export const message = new Elysia({ prefix: "/message" })
       detail: {
         description: "メッセージをピン留めします",
         tags: ["Message", "Pin"],
+      },
+      response: {
+        200: ModelMessage.PinSuccess,
+        400: ModelMessage.PinError.alreadyPinned,
+        404: ModelMessage.PinError.notFound,
+        500: ModelMessage.PinError.internalError,
       },
     },
   )
@@ -311,6 +360,12 @@ export const message = new Elysia({ prefix: "/message" })
         description: "メッセージのピン留めを外します",
         tags: ["Message", "Pin"],
       },
+      response: {
+        200: ModelMessage.UnpinSuccess,
+        400: ModelMessage.UnpinError.notPinned,
+        404: ModelMessage.UnpinError.notFound,
+        500: ModelMessage.UnpinError.internalError,
+      },
     },
   )
   .get(
@@ -341,6 +396,13 @@ export const message = new Elysia({ prefix: "/message" })
         description: "チャンネルのピン留め一覧をピン留め順で取得します",
         tags: ["Message", "Pin"],
       },
+      response: {
+        200: ModelMessage.GetPinnedSuccess,
+        404: t.Union([
+          ModelMessage.GetPinnedError.channelNotFound,
+          ModelMessage.GetPinnedError.messageCursorNotFound,
+        ]),
+      },
     },
   )
   .get(
@@ -358,6 +420,9 @@ export const message = new Elysia({ prefix: "/message" })
       detail: {
         description: "通知を取得します",
         tags: ["Message"],
+      },
+      response: {
+        200: ModelMessage.GetInboxSuccess,
       },
     },
   )
@@ -391,6 +456,10 @@ export const message = new Elysia({ prefix: "/message" })
         description: "通知を既読にします",
         tags: ["Message"],
       },
+      response: {
+        200: ModelMessage.ReadInboxSuccess,
+        404: ModelMessage.ReadInboxError.inboxNotFound,
+      },
     },
   )
   .post(
@@ -416,6 +485,9 @@ export const message = new Elysia({ prefix: "/message" })
       detail: {
         description: "通知をすべて既読したとして削除する",
         tags: ["Message"],
+      },
+      response: {
+        200: ModelMessage.ClearInboxSuccess,
       },
     },
   )
@@ -457,6 +529,14 @@ export const message = new Elysia({ prefix: "/message" })
         description: "絵文字リアクションをする",
         tags: ["Message"],
       },
+      response: {
+        200: ModelMessage.ReactionSuccess,
+        400: t.Union([
+          ModelMessage.ReactionError.alreadyReacted,
+          ModelMessage.ReactionError.reactionLimitExceeded,
+        ]),
+        404: ModelMessage.ReactionError.messageNotFound,
+      },
     },
   )
   .get(
@@ -487,6 +567,10 @@ export const message = new Elysia({ prefix: "/message" })
       detail: {
         description: "絵文字リアクションをしたユーザーを取得する",
         tags: ["Message"],
+      },
+      response: {
+        200: ModelMessage.GetWhoReactedSuccess,
+        400: ModelMessage.GetWhoReactedError.messageNotFoundOrPrivate,
       },
     },
   )
@@ -526,6 +610,13 @@ export const message = new Elysia({ prefix: "/message" })
       detail: {
         description: "自分の絵文字リアクションを削除する",
         tags: ["Message"],
+      },
+      response: {
+        200: ModelMessage.DeleteEmojiReactionSuccess,
+        404: t.Union([
+          ModelMessage.DeleteEmojiReactionError.messageNotFound,
+          ModelMessage.DeleteEmojiReactionError.reactionNotFound,
+        ]),
       },
     },
   )
@@ -597,6 +688,19 @@ export const message = new Elysia({ prefix: "/message" })
         description: "メッセージを送信します",
         tags: ["Message"],
       },
+      response: {
+        200: ModelMessage.SendSuccess,
+        400: t.Union([
+          ModelMessage.SendError.messageEmpty,
+          ModelMessage.SendError.messageTooLong,
+          ModelMessage.SendError.notJoined,
+          ModelMessage.SendError.replyingMessageNotFound,
+          ModelMessage.SendError.replyingMessageNotFoundInChannel,
+          ModelMessage.SendError.attachedFileNotFound,
+          ModelMessage.SendError.invalidFileAttachment,
+        ]),
+        500: ModelMessage.SendError.internalServerError,
+      },
       bindUrlPreview: true,
     },
   )
@@ -643,6 +747,16 @@ export const message = new Elysia({ prefix: "/message" })
       detail: {
         description: "メッセージを編集します",
         tags: ["Message"],
+      },
+      response: {
+        200: ModelMessage.EditSuccess,
+        400: t.Union([
+          ModelMessage.EditError.messageEmpty,
+          ModelMessage.EditError.messageTooLong,
+          ModelMessage.EditError.alreadySame,
+        ]),
+        403: ModelMessage.EditError.notSender,
+        404: ModelMessage.EditError.notFound,
       },
       bindUrlPreview: true,
     },

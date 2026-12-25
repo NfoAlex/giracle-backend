@@ -4,6 +4,7 @@ import { Middleware } from "../../Middlewares";
 import { QueryChannel } from "../../queries/channel.query";
 import { QueryServerConfig } from "../../queries/serverConfig.query";
 import { Util } from "../../Util";
+import { ModelUser } from "./user.model";
 import { ServiceUser } from "./user.service";
 
 export const user = new Elysia({ prefix: "/user" })
@@ -58,6 +59,15 @@ export const user = new Elysia({ prefix: "/user" })
         description: "ユーザーの新規登録",
         tags: ["User"],
       },
+      response: {
+        200: ModelUser.SignUpSuccess,
+        400: t.Union([
+          ModelUser.SignUpError.registrationDisabled,
+          ModelUser.SignUpError.invalidInviteCode,
+          ModelUser.SignUpError.userAlreadyExists,
+          ModelUser.SignUpError.inviteCodeLimitReached,
+        ]),
+      },
     },
   )
   .post(
@@ -88,6 +98,16 @@ export const user = new Elysia({ prefix: "/user" })
         description: "ユーザーのサインイン",
         tags: ["User"],
       },
+      response: {
+        200: ModelUser.SignInSuccess,
+        400: ModelUser.SignInError.authInfoIncorrect,
+        401: t.Union([
+          ModelUser.SignInError.userDeleted,
+          ModelUser.SignInError.userBanned,
+          ModelUser.SignInError.botLoginForbidden,
+        ]),
+        500: ModelUser.SignInError.internalError,
+      },
     },
   )
 
@@ -99,7 +119,7 @@ export const user = new Elysia({ prefix: "/user" })
       const uniqueOnlineUserIds = await ServiceUser.GetOnline();
 
       return {
-        message: "Fetched online user list",
+        message: "Fetched online user list" as const,
         data: uniqueOnlineUserIds,
       };
     },
@@ -107,6 +127,9 @@ export const user = new Elysia({ prefix: "/user" })
       detail: {
         description: "オンラインユーザーを取得します",
         tags: ["User"],
+      },
+      response: {
+        200: ModelUser.GetOnlineSuccess,
       },
     },
   )
@@ -140,6 +163,11 @@ export const user = new Elysia({ prefix: "/user" })
         description:
           "ユーザーの情報を一覧で取得します。username(前方一致)・joinedChannel(参加チャンネル)で絞り込みできます",
         tags: ["User"],
+      },
+      response: {
+        200: ModelUser.ListSuccess,
+        403: ModelUser.ListError.channelVisibilityRestricted,
+        404: ModelUser.ListError.cursorUserNotFound,
       },
     },
   )
@@ -185,6 +213,9 @@ export const user = new Elysia({ prefix: "/user" })
         description: "ユーザーのバナー画像を取得します",
         tags: ["User"],
       },
+      response: {
+        404: ModelUser.GetBannerError.bannerNotFound,
+      },
     },
   )
   .post(
@@ -204,6 +235,13 @@ export const user = new Elysia({ prefix: "/user" })
         description: "ユーザーのアイコン画像を変更します",
         tags: ["User"],
       },
+      response: {
+        200: ModelUser.ChangeIconSuccess,
+        400: t.Union([
+          ModelUser.ChangeIconError.fileTooLarge,
+          ModelUser.ChangeIconError.invalidFileType,
+        ]),
+      },
     },
   )
   .post(
@@ -222,6 +260,13 @@ export const user = new Elysia({ prefix: "/user" })
       detail: {
         description: "ユーザーのバナー画像を変更します",
         tags: ["User"],
+      },
+      response: {
+        200: ModelUser.ChangeBannerSuccess,
+        400: t.Union([
+          ModelUser.ChangeBannerError.fileTooLarge,
+          ModelUser.ChangeBannerError.invalidFileType,
+        ]),
       },
     },
   )
@@ -252,6 +297,11 @@ export const user = new Elysia({ prefix: "/user" })
       detail: {
         description: "パスワードの変更",
         tags: ["User"],
+      },
+      response: {
+        200: ModelUser.ChangePasswordSuccess,
+        401: ModelUser.ChangePasswordError.currentPasswordIncorrect,
+        500: ModelUser.ChangePasswordError.internalServerError,
       },
     },
   )
@@ -293,6 +343,11 @@ export const user = new Elysia({ prefix: "/user" })
         description: "プロフィールの更新",
         tags: ["User"],
       },
+      response: {
+        200: ModelUser.UpdateProfileSuccess,
+        400: ModelUser.UpdateProfileError.userAlreadyExists,
+        404: ModelUser.UpdateProfileError.userNotFound,
+      },
     },
   )
   .get(
@@ -320,6 +375,9 @@ export const user = new Elysia({ prefix: "/user" })
       cookie: t.Cookie({
         token: t.String(),
       }),
+      response: {
+        200: ModelUser.GetSessionsSuccess,
+      },
     },
   )
   .post(
@@ -341,6 +399,11 @@ export const user = new Elysia({ prefix: "/user" })
         sessionId: t.Number(),
         name: t.String({ minLength: 1, maxLength: NAME_MAX_LENGTH }),
       }),
+      response: {
+        200: ModelUser.ChangeSessionNameSuccess,
+        404: ModelUser.ChangeSessionNameError.sessionNotFound,
+        500: ModelUser.ChangeSessionNameError.somethingWentWrong,
+      },
     },
   )
   .delete(
@@ -366,6 +429,12 @@ export const user = new Elysia({ prefix: "/user" })
       cookie: t.Cookie({
         token: t.String(),
       }),
+      response: {
+        200: ModelUser.RemoveSessionSuccess,
+        400: ModelUser.RemoveSessionError.cannotDeleteActiveSession,
+        404: ModelUser.RemoveSessionError.sessionNotFound,
+        500: ModelUser.RemoveSessionError.somethingWentWrong,
+      },
     },
   )
   .post(
@@ -393,6 +462,10 @@ export const user = new Elysia({ prefix: "/user" })
         description: "ユーザーのサインアウト",
         tags: ["User"],
       },
+      response: {
+        200: ModelUser.SignOutSuccess,
+        400: ModelUser.SignOutError.noTokenProvided,
+      },
     },
   )
   .get(
@@ -410,6 +483,9 @@ export const user = new Elysia({ prefix: "/user" })
       detail: {
         description: "トークンの検証",
         tags: ["User"],
+      },
+      response: {
+        200: ModelUser.VerifyTokenSuccess,
       },
     },
   )
@@ -430,6 +506,10 @@ export const user = new Elysia({ prefix: "/user" })
       detail: {
         description: "ユーザー情報を取得します",
         tags: ["User"],
+      },
+      response: {
+        200: ModelUser.GetInfoSuccess,
+        404: ModelUser.GetInfoError.userNotFound,
       },
     },
   )
@@ -461,6 +541,14 @@ export const user = new Elysia({ prefix: "/user" })
         description: "ユーザーをBANします",
         tags: ["User"],
       },
+      response: {
+        200: ModelUser.BanSuccess,
+        400: t.Union([
+          ModelUser.BanError.cannotBanHost,
+          ModelUser.BanError.cannotBanSelf,
+          ModelUser.BanError.cannotBanHigherRole,
+        ]),
+      },
       checkRoleTerm: "manageUser",
     },
   )
@@ -491,6 +579,13 @@ export const user = new Elysia({ prefix: "/user" })
         description: "ユーザーのBANを解除します",
         tags: ["User"],
       },
+      response: {
+        200: ModelUser.UnbanSuccess,
+        400: t.Union([
+          ModelUser.UnbanError.cannotUnbanSelf,
+          ModelUser.UnbanError.cannotUnbanHigherRole,
+        ]),
+      },
       checkRoleTerm: "manageUser",
     },
   )
@@ -515,6 +610,14 @@ export const user = new Elysia({ prefix: "/user" })
       }),
       detail: {
         description: "ユーザーのパスワードリセット",
+      },
+      response: {
+        200: ModelUser.ResetPasswordSuccess,
+        400: t.Union([
+          ModelUser.ResetPasswordError.cannotResetHostPassword,
+          ModelUser.ResetPasswordError.cannotResetHigherRole,
+        ]),
+        404: ModelUser.ResetPasswordError.userNotFound,
       },
       checkRoleTerm: "manageServer",
     },
@@ -546,6 +649,16 @@ export const user = new Elysia({ prefix: "/user" })
         description:
           "ユーザーを削除します（論理削除。メッセージ等のデータは残ります）",
         tags: ["User"],
+      },
+      response: {
+        200: ModelUser.DeleteSuccess,
+        400: t.Union([
+          ModelUser.DeleteError.cannotDeleteSystemOrHost,
+          ModelUser.DeleteError.cannotDeleteSelf,
+          ModelUser.DeleteError.alreadyDeleted,
+          ModelUser.DeleteError.cannotDeleteHigherRole,
+        ]),
+        404: ModelUser.DeleteError.userNotFound,
       },
       checkRoleTerm: "manageUser",
     },

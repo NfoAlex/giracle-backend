@@ -1,16 +1,16 @@
 import Elysia, { status, t } from "elysia";
 import { Middleware } from "../../Middlewares";
+import { ModelServer } from "./server.model";
 import { ServiceServer } from "./server.service";
 
 export const server = new Elysia({ prefix: "/server" })
   .get(
     "/config",
     async () => {
-      const { config, isFirstUser } =
-        await ServiceServer.Config();
+      const { config, isFirstUser } = await ServiceServer.Config();
 
       return {
-        message: "Server config fetched",
+        message: "Server config fetched" as const,
         data: { ...config, isFirstUser, id: undefined }, // idは返さない,
       };
     },
@@ -18,6 +18,10 @@ export const server = new Elysia({ prefix: "/server" })
       detail: {
         description: "サーバーの設定を取得します",
         tags: ["Server"],
+      },
+      response: {
+        200: ModelServer.ConfigSuccess,
+        500: ModelServer.ConfigError.serverConfigNotFound,
       },
     },
   )
@@ -34,6 +38,10 @@ export const server = new Elysia({ prefix: "/server" })
         description: "サーバーのアイコン画像を取得します",
         tags: ["Server"],
       },
+      response: {
+        404: ModelServer.BannerError.bannerNotFound,
+        500: ModelServer.BannerError.somethingWentWrong,
+      },
     },
   )
 
@@ -45,7 +53,7 @@ export const server = new Elysia({ prefix: "/server" })
       const invites = await ServiceServer.GetInvite();
 
       return {
-        message: "Server invites fetched",
+        message: "Server invites fetched" as const,
         data: invites,
       };
     },
@@ -53,6 +61,9 @@ export const server = new Elysia({ prefix: "/server" })
       detail: {
         description: "サーバーの招待コード情報を取得します",
         tags: ["Server"],
+      },
+      response: {
+        200: ModelServer.GetInviteSuccess,
       },
       checkRoleTerm: "manageServer",
     },
@@ -82,6 +93,9 @@ export const server = new Elysia({ prefix: "/server" })
         description: "サーバーの招待コードを作成します",
         tags: ["Server"],
       },
+      response: {
+        200: ModelServer.CreateInviteSuccess,
+      },
       checkRoleTerm: "manageServer",
     },
   )
@@ -104,6 +118,9 @@ export const server = new Elysia({ prefix: "/server" })
       detail: {
         description: "サーバーの招待コードを作成します",
         tags: ["Server"],
+      },
+      response: {
+        200: ModelServer.DeleteInviteSuccess,
       },
       checkRoleTerm: "manageServer",
     },
@@ -135,6 +152,10 @@ export const server = new Elysia({ prefix: "/server" })
       detail: {
         description: "サーバーの基本情報を変更します",
         tags: ["Server"],
+      },
+      response: {
+        200: ModelServer.ChangeInfoSuccess,
+        500: ModelServer.ChangeInfoError.serverConfigNotFound,
       },
       checkRoleTerm: "manageServer",
     },
@@ -191,6 +212,10 @@ export const server = new Elysia({ prefix: "/server" })
         description: "サーバーの設定を変更します",
         tags: ["Server"],
       },
+      response: {
+        200: ModelServer.ChangeConfigSuccess,
+        500: ModelServer.ChangeConfigError.serverConfigNotFound,
+      },
       checkRoleTerm: "manageServer",
     },
   )
@@ -209,6 +234,13 @@ export const server = new Elysia({ prefix: "/server" })
       detail: {
         description: "サーバーのバナー画像を変更します",
         tags: ["Server"],
+      },
+      response: {
+        200: ModelServer.ChangeBannerSuccess,
+        400: t.Union([
+          ModelServer.ChangeBannerError.fileTooLarge,
+          ModelServer.ChangeBannerError.invalidFileType,
+        ]),
       },
       checkRoleTerm: "manageServer",
     },
@@ -234,6 +266,9 @@ export const server = new Elysia({ prefix: "/server" })
         description: "指定のカスタム絵文字を取得します",
         tags: ["Server"],
       },
+      response: {
+        404: ModelServer.GetCustomEmojiError.customEmojiNotFound,
+      },
     },
   )
   .get(
@@ -242,7 +277,7 @@ export const server = new Elysia({ prefix: "/server" })
       const customEmojis = await ServiceServer.GetCustomEmojis();
 
       return {
-        message: "Custom emojis fetched",
+        message: "Custom emojis fetched" as const,
         data: customEmojis,
       };
     },
@@ -250,6 +285,9 @@ export const server = new Elysia({ prefix: "/server" })
       detail: {
         description: "カスタム絵文字一覧を取得します",
         tags: ["Server"],
+      },
+      response: {
+        200: ModelServer.GetCustomEmojisSuccess,
       },
     },
   )
@@ -285,6 +323,16 @@ export const server = new Elysia({ prefix: "/server" })
         description: "カスタム絵文字を追加します",
         tags: ["Server"],
       },
+      response: {
+        200: ModelServer.UploadCustomEmojiSuccess,
+        400: t.Union([
+          ModelServer.UploadCustomEmojiError.fileTooLarge,
+          ModelServer.UploadCustomEmojiError.invalidFileType,
+          ModelServer.UploadCustomEmojiError.codeContainsSpaces,
+          ModelServer.UploadCustomEmojiError.codeContainsFullWidth,
+          ModelServer.UploadCustomEmojiError.codeAlreadyExists,
+        ]),
+      },
       checkRoleTerm: "manageEmoji",
     },
   )
@@ -315,6 +363,9 @@ export const server = new Elysia({ prefix: "/server" })
         description: "カスタム絵文字を削除します",
         tags: ["Server"],
       },
+      response: {
+        200: ModelServer.DeleteCustomEmojiSuccess,
+      },
       checkRoleTerm: "manageEmoji",
     },
   )
@@ -324,7 +375,7 @@ export const server = new Elysia({ prefix: "/server" })
       const totalSize = await ServiceServer.StorageUsage();
 
       return {
-        message: "Server storage usage fetched",
+        message: "Server storage usage fetched" as const,
         data: totalSize,
       };
     },
@@ -332,6 +383,9 @@ export const server = new Elysia({ prefix: "/server" })
       detail: {
         description: "サーバーのストレージ使用量を取得します",
         tags: ["Server", "File"],
+      },
+      response: {
+        200: ModelServer.StorageUsageSuccess,
       },
       checkRoleTerm: "manageServer",
     },
@@ -355,6 +409,9 @@ export const server = new Elysia({ prefix: "/server" })
         description:
           "サーバー上にある指定時間より古いファイルをすべて削除します",
         tags: ["Server", "File"],
+      },
+      response: {
+        200: ModelServer.DeleteOldFilesSuccess,
       },
     },
   )
@@ -380,6 +437,14 @@ export const server = new Elysia({ prefix: "/server" })
         targetDate: t.String({ format: "date" }),
         cursorLogId: t.Optional(t.String()),
       }),
+      response: {
+        200: ModelServer.GetLogsSuccess,
+        400: t.Union([
+          ModelServer.GetLogsError.invalidDate,
+          ModelServer.GetLogsError.invalidCursorLogId,
+          ModelServer.GetLogsError.cursorLogIdOutOfRange,
+        ]),
+      },
       checkRoleTerm: "manageServer",
     },
   )
@@ -412,31 +477,7 @@ export const server = new Elysia({ prefix: "/server" })
         includeFirstLogs: t.Optional(t.Boolean({ default: false })),
       }),
       response: {
-        200: t.Object({
-          message: t.Literal("Fetched request log counts by day"),
-          data: t.Object({
-            group: t.Array(
-              t.Object({
-                date: t.String({ format: "date" }),
-                successCount: t.Number(),
-                errorCount: t.Number(),
-                otherCount: t.Number(),
-              }),
-            ),
-            firstDayLog: t.Optional(
-              t.Array(
-                t.Object({
-                  id: t.String(),
-                  method: t.String(),
-                  path: t.String(),
-                  status: t.Number(),
-                  userId: t.Nullable(t.String()),
-                  createdAt: t.Date(),
-                }),
-              ),
-            ),
-          }),
-        }),
+        200: ModelServer.GetLogGroupSuccess,
       },
       checkRoleTerm: "manageServer",
     },
@@ -456,6 +497,10 @@ export const server = new Elysia({ prefix: "/server" })
         botId: t.String(),
         isApproved: t.Boolean(),
       }),
+      response: {
+        200: ModelServer.SetBotApproveSuccess,
+        404: ModelServer.SetBotApproveError.botNotFound,
+      },
       checkRoleTerm: "manageServer",
     },
   );

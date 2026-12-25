@@ -246,17 +246,13 @@ export namespace ServiceChannel {
       history.map((m) => m.id),
       _userId,
     );
-    for (const index in history) {
-      //結果をこのメッセージ部分に格納する
-      history[index] = {
-        ...history[index],
-        // @ts-expect-error - reactionSummaryの追加
-        reactionSummary: reactionSummaries.get(history[index].id) ?? [],
-      };
-    }
+    const historyWithReactions = history.map((message) => ({
+      ...message,
+      reactionSummary: reactionSummaries.get(message.id) ?? [],
+    }));
 
     return {
-      history, //履歴データ
+      history: historyWithReactions, //履歴データ
       ImageDimensions, //画像用のサイズデータ(縦幅、横幅)
       atTop, //最初まで取得したかどうか
       atEnd, //最新まで取得したかどうか
@@ -421,6 +417,9 @@ export namespace ServiceChannel {
     const channelDataUpdated = await QueryChannel.getSingleWithViewableRole({
       channelId,
     });
+    if (channelDataUpdated === undefined) {
+      throw status(404, "Channel not found");
+    }
 
     return channelDataUpdated;
   };
