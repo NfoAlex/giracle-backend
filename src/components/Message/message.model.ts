@@ -38,8 +38,8 @@ const MessageSchema = t.Object({
   userId: t.String(),
 });
 
-export const ModelChannel = {
-  getSuccess: t.Object({
+export const ModelMessage = {
+  GetSuccess: t.Object({
     message: t.Literal("Fetched message"),
     data: MessageSchema,
   }),

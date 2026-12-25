@@ -1,7 +1,7 @@
 import Elysia, { file, status, t } from "elysia";
 import { Middleware } from "../../Middlewares";
 import { Util } from "../../Util";
-import { ModelChannel } from "./message.model";
+import { ModelMessage } from "./message.model";
 import { ServiceMessage } from "./message.service";
 
 export const message = new Elysia({ prefix: "/message" })
@@ -25,7 +25,7 @@ export const message = new Elysia({ prefix: "/message" })
         tags: ["Message"],
       },
       response: {
-        200: ModelChannel.getSuccess,
+        200: ModelMessage.GetSuccess,
       },
     },
   )
