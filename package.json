@@ -20,7 +20,7 @@
     "drizzle-orm": "^0.45.4",
     "elysia": "^1.4.34",
     "image-size": "^2.4.0",
-    "open-graph-scraper": "^6.14.1",
+    "open-graph-scraper": "^6.14.2",
     "sharp": "^0.35.6",
     "undici": "^7.30.5",
     "web-push": "^3.6.7"
