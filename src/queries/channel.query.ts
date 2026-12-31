@@ -86,23 +86,35 @@ export namespace QueryChannel {
     _userId: string;
     cursorChannelName?: string | undefined;
   }) => {
+    const hasQuery = query.query !== "";
+    const cursorChannelName = query.cursorChannelName;
+
     return await db.query.channels.findMany({
       where: (c) =>
         and(
-          //空文字時はLIKE条件を省略してインデックス順走査にする(ワイルドカードはエスケープ)
-          query.query !== ""
-            ? sql`${c.name} LIKE ${`${Util.escapeLikePattern(query.query)}%`} ESCAPE '\\'`
-            : undefined,
+          // queryとcursor併用時はLIKE自動レンジを抑止し、大きい方の下限から直接インデックスシークさせる
+          hasQuery && cursorChannelName !== undefined
+            ? and(
+                //クエリーとカーソルチャンネル名の大きさ(辞書上の位置)を比較し検索幅を指定している
+                sql`${c.name} COLLATE NOCASE >= CASE WHEN ${query.query} COLLATE NOCASE >= ${cursorChannelName} THEN ${query.query} ELSE ${cursorChannelName} END`,
+                sql`${c.name} COLLATE NOCASE <= (${query.query} || char(0x10ffff))`, //char(0x10ffff) = unicodeの一番後ろの文字列
+                //クエリーによるIndexシークが検索幅を超えないよう`+`を指定
+                sql`+${c.name} LIKE ${`${Util.escapeLikePattern(query.query)}%`} ESCAPE '\\'`,
+              )
+            : hasQuery
+              ? //空文字時はLIKE条件を省略してインデックス順走査にする(ワイルドカードはエスケープ)
+                sql`${c.name} LIKE ${`${Util.escapeLikePattern(query.query)}%`} ESCAPE '\\'`
+              : cursorChannelName !== undefined
+                ? //検索クエリーが無いがカーソル指定があるなら純粋に辞書比較
+                  sql`${c.name} COLLATE NOCASE >= ${cursorChannelName}`
+                : undefined,
           getViewableChannelCondition({
             userId: query._userId,
             channelColumns: c,
           }),
-          //行値比較単体ではSQLiteがNOCASE索引をシークしないため>=条件を併記し、nameで決定的にタイブレークする
-          query.cursorChannelName !== undefined
-            ? and(
-                sql`${c.name} COLLATE NOCASE >= ${query.cursorChannelName}`,
-                sql`(${c.name} COLLATE NOCASE, ${c.name}) > (${query.cursorChannelName}, ${query.cursorChannelName})`,
-              )
+          // 同値NOCASE衝突時にname(BINARY)で決定的にタイブレークする
+          cursorChannelName !== undefined
+            ? sql`(${c.name} COLLATE NOCASE, ${c.name}) > (${cursorChannelName}, ${cursorChannelName})`
             : undefined,
         ),
       with: {
