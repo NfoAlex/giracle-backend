@@ -9,7 +9,7 @@ import { QueryRoleLink } from "../queries/roleLink.query";
  */
 export default async function GetUserViewableChannel(
   _userId: string,
-): Promise<Channel[]> {
+) {
   //ユーザーのロールを取得して可視判定の材料にする
   const userRolesLinks = await QueryRoleLink.getLinksByUser({
     userId: _userId,
