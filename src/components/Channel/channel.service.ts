@@ -38,7 +38,7 @@ export namespace ServiceChannel {
       throw status(404, "Channel not found");
     }
 
-    //1000件を超えるのは無理(既参加の再確認・件数確認・挿入をアトミックに実行)
+    //上限件数を超えるのは無理(既参加の再確認・件数確認・挿入をアトミックに実行)
     db.transaction((tx) => {
       const alreadyJoined = QueryChannelJoin.getJoinInTx(tx, {
         channelId,
@@ -331,7 +331,7 @@ export namespace ServiceChannel {
       throw status(400, "Already joined");
     }
 
-    //1000件を超えるのは無理(既参加の再確認・件数確認・挿入をアトミックに実行)
+    //上限件数を超えるのは無理(既参加の再確認・件数確認・挿入をアトミックに実行)
     db.transaction((tx) => {
       const alreadyJoined = QueryChannelJoin.getJoinInTx(tx, {
         channelId,

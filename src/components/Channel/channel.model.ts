@@ -1,4 +1,5 @@
 import { t } from "elysia";
+import { CONSTANT_VARIABLES } from "../../consts/consts";
 
 const ChannelSchema = t.Object({
   id: t.String(),
@@ -68,7 +69,9 @@ export const ModelChannel = {
   JoinError: {
     alreadyJoined: t.Literal("Already joined"),
     channelNotFound: t.Literal("Channel not found"),
-    channelLimitExceeded: t.Literal("You cannot join more than 1000 channels."),
+    channelLimitExceeded: t.Literal(
+      `You cannot join more than ${CONSTANT_VARIABLES.MAX_CHANNEL_JOIN_NUMBER} channels.`,
+    ),
   },
   LeaveSuccess: t.Object({
     message: t.Literal("Channel left"),
@@ -120,7 +123,7 @@ export const ModelChannel = {
     userNotFound: t.Literal("User not found"),
     alreadyJoined: t.Literal("Already joined"),
     channelLimitExceeded: t.Literal(
-      "You cannot let this user to join more than 1000 channels.",
+      `You cannot let this user to join more than ${CONSTANT_VARIABLES.MAX_CHANNEL_JOIN_NUMBER} channels.`,
     ),
   },
   KickSuccess: t.Object({
