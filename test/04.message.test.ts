@@ -1,11 +1,13 @@
 import { beforeAll, describe, expect, it, mock } from "bun:test";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { imageSize } from "image-size";
 import sharp from "sharp";
 import { db, GIRACLE_SERVER_CONFIG } from "../src";
 import { ServiceMessage } from "../src/components/Message/message.service";
 import {
   channelJoins,
+  channels,
+  channelViewableRoles,
   inboxes,
   messageFileAttached,
   messagePinned,
@@ -298,6 +300,170 @@ describe("/message/search", async () => {
     expect(t).toBe("You are not allowed to view this channel");
     expect(res.status).toBe(403);
     expect(res.ok).toBeFalse();
+  });
+
+  it("channelId未指定時は閲覧不可チャンネルのメッセージが除外される", async () => {
+    const resExcluded = await FETCH({
+      path: "/message/search?content=Secret",
+      method: "GET",
+      useSecondaryUser: true,
+    });
+    const jExcluded = await resExcluded.json();
+    expect(resExcluded.ok).toBeTrue();
+    expect(jExcluded.data.length).toBe(0);
+
+    const resAllowed = await FETCH({
+      path: "/message/search?content=Secret",
+      method: "GET",
+    });
+    const jAllowed = await resAllowed.json();
+    expect(resAllowed.ok).toBeTrue();
+    expect(
+      jAllowed.data.some((m: { id: string }) => m.id === "TESTMESSAGE3"),
+    ).toBeTrue();
+  });
+
+  it("channelId未指定時は作成者・参加済み・複数ロール中1一致・manageServerの経路で閲覧できる", async () => {
+    const marker = "SEARCH_VISIBILITY_MARKER";
+    const roleIds = ["SEARCH_VIS_ROLE_A", "SEARCH_VIS_ROLE_B"];
+    const channelIds = [
+      "SEARCH_VIS_CH_CREATOR",
+      "SEARCH_VIS_CH_JOINED",
+      "SEARCH_VIS_CH_MULTI",
+    ];
+    const messageIds = [
+      "SEARCH_VIS_MSG_CREATOR",
+      "SEARCH_VIS_MSG_JOINED",
+      "SEARCH_VIS_MSG_MULTI",
+    ];
+
+    await db.insert(roleInfos).values([
+      {
+        id: "SEARCH_VIS_ROLE_A",
+        name: "Search Visibility Role A",
+        createdUserId: "SYSTEM",
+      },
+      {
+        id: "SEARCH_VIS_ROLE_B",
+        name: "Search Visibility Role B",
+        createdUserId: "SYSTEM",
+      },
+    ]);
+    await db.insert(channels).values([
+      {
+        id: "SEARCH_VIS_CH_CREATOR",
+        name: "Search Visibility Creator",
+        description: "",
+        createdUserId: "TESTUSER2",
+      },
+      {
+        id: "SEARCH_VIS_CH_JOINED",
+        name: "Search Visibility Joined",
+        description: "",
+        createdUserId: "SYSTEM",
+      },
+      {
+        id: "SEARCH_VIS_CH_MULTI",
+        name: "Search Visibility Multi",
+        description: "",
+        createdUserId: "SYSTEM",
+      },
+    ]);
+    await db.insert(channelViewableRoles).values([
+      { channelId: "SEARCH_VIS_CH_CREATOR", roleId: "SEARCH_VIS_ROLE_A" },
+      { channelId: "SEARCH_VIS_CH_JOINED", roleId: "SEARCH_VIS_ROLE_A" },
+      { channelId: "SEARCH_VIS_CH_MULTI", roleId: "SEARCH_VIS_ROLE_A" },
+      { channelId: "SEARCH_VIS_CH_MULTI", roleId: "SEARCH_VIS_ROLE_B" },
+    ]);
+    await db.insert(channelJoins).values({
+      userId: "TESTUSER2",
+      channelId: "SEARCH_VIS_CH_JOINED",
+    });
+    await db.insert(messages).values([
+      {
+        id: "SEARCH_VIS_MSG_CREATOR",
+        channelId: "SEARCH_VIS_CH_CREATOR",
+        content: `${marker} creator`,
+        userId: "SYSTEM",
+      },
+      {
+        id: "SEARCH_VIS_MSG_JOINED",
+        channelId: "SEARCH_VIS_CH_JOINED",
+        content: `${marker} joined`,
+        userId: "SYSTEM",
+      },
+      {
+        id: "SEARCH_VIS_MSG_MULTI",
+        channelId: "SEARCH_VIS_CH_MULTI",
+        content: `${marker} multi`,
+        userId: "SYSTEM",
+      },
+    ]);
+
+    try {
+      // ロール非保持のTESTUSER2は作成者・参加済みチャンネルのみヒットする
+      const resBefore = await FETCH({
+        path: `/message/search?content=${marker}`,
+        method: "GET",
+        useSecondaryUser: true,
+      });
+      const jBefore = await resBefore.json();
+      expect(resBefore.ok).toBeTrue();
+      expect(
+        jBefore.data.map((m: { channelId: string }) => m.channelId).sort(),
+      ).toEqual(["SEARCH_VIS_CH_CREATOR", "SEARCH_VIS_CH_JOINED"]);
+
+      // 複数制限ロールのうち1つだけ付与するとSEARCH_VIS_CH_MULTIもヒットする
+      await db.insert(roleLinks).values({
+        userId: "TESTUSER2",
+        roleId: "SEARCH_VIS_ROLE_B",
+      });
+      const resWithRole = await FETCH({
+        path: `/message/search?content=${marker}`,
+        method: "GET",
+        useSecondaryUser: true,
+      });
+      const jWithRole = await resWithRole.json();
+      expect(resWithRole.ok).toBeTrue();
+      expect(
+        jWithRole.data.map((m: { channelId: string }) => m.channelId).sort(),
+      ).toEqual([...channelIds].sort());
+
+      // manageServer保持のADMINUSERは未参加・非作成・制限ロール非保持でも全件ヒットする
+      const resAdmin = await FETCH({
+        path: `/message/search?content=${marker}`,
+        method: "GET",
+        useAdminUser: true,
+      });
+      const jAdmin = await resAdmin.json();
+      expect(resAdmin.ok).toBeTrue();
+      expect(
+        jAdmin.data.map((m: { channelId: string }) => m.channelId).sort(),
+      ).toEqual([...channelIds].sort());
+    } finally {
+      await db.delete(messages).where(inArray(messages.id, messageIds));
+      await db
+        .delete(channelJoins)
+        .where(
+          and(
+            eq(channelJoins.userId, "TESTUSER2"),
+            eq(channelJoins.channelId, "SEARCH_VIS_CH_JOINED"),
+          ),
+        );
+      await db
+        .delete(channelViewableRoles)
+        .where(inArray(channelViewableRoles.channelId, channelIds));
+      await db
+        .delete(roleLinks)
+        .where(
+          and(
+            eq(roleLinks.userId, "TESTUSER2"),
+            eq(roleLinks.roleId, "SEARCH_VIS_ROLE_B"),
+          ),
+        );
+      await db.delete(channels).where(inArray(channels.id, channelIds));
+      await db.delete(roleInfos).where(inArray(roleInfos.id, roleIds));
+    }
   });
 });
 
