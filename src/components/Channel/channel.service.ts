@@ -270,7 +270,7 @@ export namespace ServiceChannel {
   };
 
   export const Search = async (
-    query: string,
+    query: string = "",
     _userId: string,
     cursorChannelId?: string,
   ) => {

@@ -245,116 +245,6 @@ describe("/channel/get-info/:channelId", async () => {
   });
 });
 
-describe("/channel/list", async () => {
-  it("正常", async () => {
-    const res = await FETCH({
-      path: "/channel/list",
-      method: "GET",
-    });
-    const j = await res.json();
-    expect(res.ok).toBe(true);
-    expect(j.data.length).toBe(3);
-    const channelOne = j.data.find(
-      (channel: { id: string }) => channel.id === "TESTCHANNEL1",
-    );
-    const channelTwo = j.data.find(
-      (channel: { id: string }) => channel.id === "TESTCHANNEL2",
-    );
-    const channelThree = j.data.find(
-      (channel: { id: string }) => channel.id === "TESTCHANNEL3",
-    );
-    expect(channelOne?.id).toBe("TESTCHANNEL1");
-    expect(channelOne?.name).toBe("General");
-    expect(channelOne?.ChannelViewableRole).toEqual([]);
-    expect(channelTwo?.id).toBe("TESTCHANNEL2");
-    expect(channelTwo?.name).toBe("Random");
-    expect(channelTwo?.ChannelViewableRole).toEqual([]);
-    expect(channelThree?.id).toBe("TESTCHANNEL3");
-    expect(channelThree?.name).toBe("Private Channel");
-    expect(channelThree?.ChannelViewableRole).toEqual([
-      { roleId: "ChannelPrivateViewer" },
-    ]);
-  });
-
-  it("正常 :: プライベートチャンネルが非表示になっていることを確認", async () => {
-    const res = await FETCH({
-      path: "/channel/list",
-      method: "GET",
-      useSecondaryUser: true,
-    });
-    const j = await res.json();
-    expect(res.ok).toBe(true);
-    expect(j.data.length).toBe(2);
-    const channelOne = j.data.find(
-      (channel: { id: string }) => channel.id === "TESTCHANNEL1",
-    );
-    const channelTwo = j.data.find(
-      (channel: { id: string }) => channel.id === "TESTCHANNEL2",
-    );
-    expect(channelOne?.id).toBe("TESTCHANNEL1");
-    expect(channelOne?.name).toBe("General");
-    expect(channelTwo?.id).toBe("TESTCHANNEL2");
-    expect(channelTwo?.name).toBe("Random");
-  });
-
-  it("正常 :: 複数閲覧ロール設定時に通常ユーザー・管理者双方で重複なく全件返る", async () => {
-    await db.insert(channels).values({
-      id: "TESTCHANNEL_MULTI_ROLE",
-      name: "MultiRole Room",
-      description: "Multiple viewable roles",
-      createdUserId: "SYSTEM",
-    });
-    await db.insert(channelViewableRoles).values([
-      { channelId: "TESTCHANNEL_MULTI_ROLE", roleId: "ChannelPrivateViewer" },
-      { channelId: "TESTCHANNEL_MULTI_ROLE", roleId: "ChannelManage" },
-    ]);
-
-    try {
-      // 通常ユーザー経路(roleMap集約)
-      const resNormal = await FETCH({
-        path: "/channel/list",
-        method: "GET",
-      });
-      const jNormal = await resNormal.json();
-      expect(resNormal.ok).toBe(true);
-      const normalTarget = jNormal.data.find(
-        (c: { id: string }) => c.id === "TESTCHANNEL_MULTI_ROLE",
-      );
-      expect(normalTarget).toBeDefined();
-      expect(
-        normalTarget.ChannelViewableRole.map(
-          (r: { roleId: string }) => r.roleId,
-        ).sort(),
-      ).toEqual(["ChannelManage", "ChannelPrivateViewer"]);
-
-      // 管理者経路(findMany)
-      const resAdmin = await FETCH({
-        path: "/channel/list",
-        method: "GET",
-        useAdminUser: true,
-      });
-      const jAdmin = await resAdmin.json();
-      expect(resAdmin.ok).toBe(true);
-      const adminTarget = jAdmin.data.find(
-        (c: { id: string }) => c.id === "TESTCHANNEL_MULTI_ROLE",
-      );
-      expect(adminTarget).toBeDefined();
-      expect(
-        adminTarget.ChannelViewableRole.map(
-          (r: { roleId: string }) => r.roleId,
-        ).sort(),
-      ).toEqual(["ChannelManage", "ChannelPrivateViewer"]);
-    } finally {
-      await db
-        .delete(channelViewableRoles)
-        .where(eq(channelViewableRoles.channelId, "TESTCHANNEL_MULTI_ROLE"));
-      await db
-        .delete(channels)
-        .where(eq(channels.id, "TESTCHANNEL_MULTI_ROLE"));
-    }
-  });
-});
-
 describe("/channel/get-history/:channelId", async () => {
   //firstMessageOfChannel/latestMessageOfChannelの判定を検証するため、
   //TESTCHANNEL1に既存のTESTMESSAGE1(最古)へ加えて新規メッセージを2件追加投入しておく
@@ -609,7 +499,12 @@ describe("/channel/search", async () => {
       path: "/channel/search",
       method: "GET",
     });
-    expect(res.ok).toBe(false);
+    const j = await res.json();
+    console.log("02.channel :: /channel/search : ", j);
+    expect(res.ok).toBe(true);
+    expect(j.data.length).toBe(3);
+    expect(j.data[0].id).toBe("TESTCHANNEL1");
+    expect(j.data[0].ChannelViewableRole).toEqual([]);
   });
 
   it("クエリー空文字", async () => {
@@ -901,23 +796,13 @@ describe("/channel/search", async () => {
         useSecondaryUser: true,
       });
       expect(info.status).toBe(200);
-
-      const list = await FETCH({
-        path: "/channel/list",
-        method: "GET",
-        useSecondaryUser: true,
-      });
-      const jList = await list.json();
-      expect(jList.data.map((c: { id: string }) => c.id)).toContain(
-        "TESTCHANNEL_CREATOR",
-      );
     } finally {
       await db.delete(channels).where(eq(channels.id, "TESTCHANNEL_CREATOR"));
     }
   });
 
   it("正常 :: サーバー管理者は閲覧制限チャンネルも検索できる", async () => {
-    //TESTUSERへ一時的にHOST(manageServer)を付与し、List/Searchの可視集合が管理権限で広がることを確認する
+    //TESTUSERへ一時的にHOST(manageServer)を付与し、Searchの可視集合が管理権限で広がることを確認する
     await db.insert(roleLinks).values({ userId: "TESTUSER", roleId: "HOST" });
     try {
       const res = await FETCH({
@@ -929,16 +814,6 @@ describe("/channel/search", async () => {
       const ch4 = j.data.find((c: { id: string }) => c.id === "TESTCHANNEL4");
       expect(ch4).toBeDefined();
       expect(ch4.ChannelViewableRole).toEqual([{ roleId: "CompletePrivate" }]);
-
-      const list = await FETCH({ path: "/channel/list", method: "GET" });
-      const jList = await list.json();
-      const ch4List = jList.data.find(
-        (c: { id: string }) => c.id === "TESTCHANNEL4",
-      );
-      expect(ch4List).toBeDefined();
-      expect(ch4List.ChannelViewableRole).toEqual([
-        { roleId: "CompletePrivate" },
-      ]);
     } finally {
       await db
         .delete(roleLinks)

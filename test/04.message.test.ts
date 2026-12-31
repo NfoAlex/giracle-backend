@@ -2639,7 +2639,10 @@ describe("GET /message/pin", async () => {
     const target = await createMessage("pin-cursor-oracle");
     await pin(target.id);
 
-    const list = await FETCH({ path: "/channel/list", method: "GET" });
+    const list = await FETCH({
+      path: "/channel/search?query=Random",
+      method: "GET",
+    });
     const listJ = await list.json();
     const other = (listJ.data as { id: string }[]).find(
       (c) => c.id !== "TESTCHANNEL1",

@@ -118,26 +118,6 @@ export const channel = new Elysia({ prefix: "/channel" })
       },
     },
   )
-  .get(
-    "/list",
-    async ({ CheckToken: { _userId } }) => {
-      const ChannelList = await ServiceChannel.List(_userId);
-
-      return {
-        message: "Channel list ready",
-        data: ChannelList,
-      };
-    },
-    {
-      detail: {
-        description: "チャンネル一覧を取得します",
-        tags: ["Channel"],
-      },
-      response: {
-        200: ModelChannel.ListSuccess,
-      },
-    },
-  )
   .post(
     "/get-history/:channelId",
     async ({ params: { channelId }, body, CheckToken: { _userId } }) => {
@@ -197,7 +177,7 @@ export const channel = new Elysia({ prefix: "/channel" })
     },
     {
       query: t.Object({
-        query: t.String({ minLength: 1, maxLength: 100 }),
+        query: t.Optional(t.String({ minLength: 1, maxLength: 100 })),
         cursorChannelId: t.Optional(t.String()),
       }),
       detail: {
