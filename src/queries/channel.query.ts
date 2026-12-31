@@ -1,7 +1,9 @@
 import {
   and,
+  asc,
   eq,
   exists,
+  gt,
   inArray,
   notExists,
   notInArray,
@@ -96,22 +98,27 @@ export namespace QueryChannel {
     viewableChannelIds: string[];
     cursorChannelName?: string | undefined;
   }) => {
-    return await db
-      .select()
-      .from(channels)
-      .where(
-        and(
-          //ワイルドカード(%,_)を無効化してLIKE検索(item 15)
-          sql`${channels.name} LIKE ${`${Util.escapeLikePattern(query.query)}%`} ESCAPE '\\'`,
-          inArray(channels.id, query.viewableChannelIds),
-          //NOCASEで畳むと別名が同値になるため、nameで決定的にタイブレークして取りこぼしを防ぐ
-          query.cursorChannelName !== undefined
-            ? sql`(${channels.name} COLLATE NOCASE, ${channels.name}) > (${query.cursorChannelName}, ${query.cursorChannelName})`
-            : undefined,
-        ),
-      )
-      .orderBy(sql`${channels.name} COLLATE NOCASE`, channels.name)
-      .limit(50);
+    return await db.query.channels.findMany({
+      where: and(
+        //ワイルドカード(%,_)を無効化してLIKE検索(item 15)
+        sql`${channels.name} LIKE ${`${Util.escapeLikePattern(query.query)}%`} ESCAPE '\\'`,
+        inArray(channels.id, query.viewableChannelIds),
+        //NOCASEで畳むと別名が同値になるため、nameで決定的にタイブレークして取りこぼしを防ぐ
+        query.cursorChannelName !== undefined
+          ? sql`(${channels.name} COLLATE NOCASE, ${channels.name}) > (${query.cursorChannelName}, ${query.cursorChannelName})`
+          : undefined,
+      ),
+      with: {
+        ChannelViewableRole: {
+          columns: { roleId: true },
+        },
+      },
+      limit: 50,
+      orderBy: (channels, { asc, sql }) => [
+        sql`${channels.name} COLLATE NOCASE`,
+        asc(channels.name),
+      ],
+    });
   };
 
   //最初のチャンネル(登録通知の送信先フォールバック用)
@@ -206,13 +213,13 @@ export namespace QueryChannel {
       .where(
         and(
           cursorCondition,
-        or(
-          //チャンネル作成者は見れる
-          eq(channels.createdUserId, query.userId),
-          hasViewableRoleCondition,
-          noUnviewableRoleCondition,
-          joinedCondition,
-        ),
+          or(
+            //チャンネル作成者は見れる
+            eq(channels.createdUserId, query.userId),
+            hasViewableRoleCondition,
+            noUnviewableRoleCondition,
+            joinedCondition,
+          ),
         ),
       )
       .orderBy(asc(channels.id))

@@ -2,6 +2,9 @@ import { t } from "elysia";
 
 const ChannelSchema = t.Object({
   id: t.String(),
+  ChannelViewableRole: t.Array(t.Object({
+    roleId: t.String()
+  })),
   name: t.String(),
   description: t.String(),
   isArchived: t.Boolean(),
