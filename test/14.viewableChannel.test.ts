@@ -172,15 +172,33 @@ describe("getViewableChannelIdsSubquery", () => {
 
 describe("QueryChannel.getViewable cursor & limit", () => {
   it("通常ユーザー・管理者双方でlimit(50)とcursorChannelIdにより重複・欠落なく走破できる", async () => {
-    const roleIds = ["VC_R_1", "VC_R_2"];
+    const userIds = ["VC_U_NORMAL", "VC_U_ADMIN"];
+    const roleIds = ["VC_R_1", "VC_R_2", "VC_R_ADMIN"];
     const dummyIds = Array.from(
       { length: 55 },
       (_, i) => `VC_CH_${String(i + 1).padStart(3, "0")}`,
     );
 
+    await db.insert(users).values(
+      userIds.map((id) => ({
+        id,
+        name: id.toLowerCase(),
+        selfIntroduction: "",
+      })),
+    );
     await db.insert(roleInfos).values([
       { id: "VC_R_1", name: "VC Role 1", createdUserId: "SYSTEM" },
       { id: "VC_R_2", name: "VC Role 2", createdUserId: "SYSTEM" },
+      {
+        id: "VC_R_ADMIN",
+        name: "VC Role Admin",
+        createdUserId: "SYSTEM",
+        manageServer: true,
+      },
+    ]);
+    await db.insert(roleLinks).values([
+      { userId: "VC_U_NORMAL", roleId: "VC_R_1" },
+      { userId: "VC_U_ADMIN", roleId: "VC_R_ADMIN" },
     ]);
     await db.insert(channels).values(
       dummyIds.map((id) => ({
@@ -198,12 +216,8 @@ describe("QueryChannel.getViewable cursor & limit", () => {
       { channelId: "VC_CH_055", roleId: "VC_R_2" },
     ]);
 
-    const fetchAllWithCursor = async (params: {
-      userId: string;
-      userRoleIds: string[];
-      hasManageServer: boolean;
-    }) => {
-      const firstPage = await QueryChannel.getViewable(params);
+    const fetchAllWithCursor = async (userId: string) => {
+      const firstPage = await QueryChannel.getViewable({ userId });
       expect(firstPage.length).toBe(50);
 
       const allRows = [...firstPage];
@@ -211,7 +225,7 @@ describe("QueryChannel.getViewable cursor & limit", () => {
 
       while (cursor !== undefined) {
         const nextPage = await QueryChannel.getViewable({
-          ...params,
+          userId,
           cursorChannelId: cursor,
         });
         if (nextPage.length === 0) break;
@@ -222,7 +236,7 @@ describe("QueryChannel.getViewable cursor & limit", () => {
       // 末尾ID指定時は空配列を返す
       const lastId = allRows[allRows.length - 1]?.id;
       const afterEnd = await QueryChannel.getViewable({
-        ...params,
+        userId,
         cursorChannelId: lastId,
       });
       expect(afterEnd).toEqual([]);
@@ -232,11 +246,7 @@ describe("QueryChannel.getViewable cursor & limit", () => {
 
     try {
       // 通常ユーザー経路(VC_CH_002のみ除外、54件が揃う)
-      const normalRows = await fetchAllWithCursor({
-        userId: "TESTUSER2",
-        userRoleIds: ["VC_R_1"],
-        hasManageServer: false,
-      });
+      const normalRows = await fetchAllWithCursor("VC_U_NORMAL");
       const normalAllIds = normalRows.map((c) => c.id);
       expect(new Set(normalAllIds).size).toBe(normalAllIds.length);
       expect(normalAllIds).toEqual([...normalAllIds].sort());
@@ -259,11 +269,7 @@ describe("QueryChannel.getViewable cursor & limit", () => {
       ).toEqual(["VC_R_1", "VC_R_2"]);
 
       // 管理者経路(VC_CH_002含む55件すべて揃う)
-      const adminRows = await fetchAllWithCursor({
-        userId: "ADMINUSER",
-        userRoleIds: [],
-        hasManageServer: true,
-      });
+      const adminRows = await fetchAllWithCursor("VC_U_ADMIN");
       const adminAllIds = adminRows.map((c) => c.id);
       expect(new Set(adminAllIds).size).toBe(adminAllIds.length);
       expect(adminAllIds).toEqual([...adminAllIds].sort());
@@ -286,8 +292,10 @@ describe("QueryChannel.getViewable cursor & limit", () => {
       await db
         .delete(channelViewableRoles)
         .where(inArray(channelViewableRoles.channelId, dummyIds));
+      await db.delete(roleLinks).where(inArray(roleLinks.userId, userIds));
       await db.delete(channels).where(inArray(channels.id, dummyIds));
       await db.delete(roleInfos).where(inArray(roleInfos.id, roleIds));
+      await db.delete(users).where(inArray(users.id, userIds));
     }
   });
 });

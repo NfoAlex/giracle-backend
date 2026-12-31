@@ -1,23 +1,7 @@
-import {
-  and,
-  asc,
-  eq,
-  exists,
-  gt,
-  inArray,
-  notExists,
-  notInArray,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { db } from "..";
 import { getViewableChannelIdsSubquery } from "../consts/query";
-import {
-  channelJoins,
-  channels,
-  channelViewableRoles,
-  messageReadTimes,
-} from "../db/schema";
+import { channels, messageReadTimes } from "../db/schema";
 import { Util } from "../Util";
 
 export namespace QueryChannel {
@@ -137,128 +121,29 @@ export namespace QueryChannel {
     });
   };
 
-  //ユーザーが閲覧できるチャンネル一覧(可視判定の合成。EXISTSサブクエリは検索内部条件のためここに置く)
+  //ユーザーが閲覧できるチャンネル一覧
   export const getViewable = async (query: {
     userId: string;
-    userRoleIds: string[];
-    hasManageServer: boolean;
     cursorChannelId?: string;
   }) => {
-    const userRoleIds = query.userRoleIds;
-
-    const cursorCondition = query.cursorChannelId
-      ? gt(channels.id, query.cursorChannelId)
-      : undefined;
-
-    //manageServer権限を持つなら全チャンネルが見れる(CheckChannelVisibilityの判定と揃える)
-    if (query.hasManageServer) {
-      return await db.query.channels.findMany({
-        where: cursorCondition,
-        with: {
-          ChannelViewableRole: {
-            columns: { roleId: true }
-          }
-        },
-        limit: 50,
-        orderBy: asc(channels.id)
-      });
-    }
-
-    //閲覧ロールが設定されているもので自分のロールがあるなら見れる
-    const hasViewableRoleCondition =
-      userRoleIds.length > 0
-        ? exists(
-            db
-              .select()
-              .from(channelViewableRoles)
-              .where(
-                and(
-                  eq(channelViewableRoles.channelId, channels.id),
-                  inArray(channelViewableRoles.roleId, userRoleIds),
-                ),
-              ),
-          )
-        : sql`false`;
-
-    //チャンネルの閲覧限定ロールが設定されているもので、自分のロールが含まれないものは見れない
-    const noUnviewableRoleCondition =
-      userRoleIds.length > 0
-        ? notExists(
-            db
-              .select()
-              .from(channelViewableRoles)
-              .where(
-                and(
-                  eq(channelViewableRoles.channelId, channels.id),
-                  notInArray(channelViewableRoles.roleId, userRoleIds),
-                ),
-              ),
-          )
-        : notExists(
-            db
-              .select()
-              .from(channelViewableRoles)
-              .where(eq(channelViewableRoles.channelId, channels.id)),
-          );
-
-    const joinedCondition = exists(
-      db
-        .select()
-        .from(channelJoins)
-        .where(
-          and(
-            eq(channelJoins.channelId, channels.id),
-            eq(channelJoins.userId, query.userId),
-          ),
-        ),
-    );
-
-    //このユーザーが見れるチャンネルを取得(相関サブクエリで"Channel"."id"を参照するため、エイリアスが付かないselectを使う)
-    const viewableChannels = await db
-      .select()
-      .from(channels)
-      .where(
-        and(
-          cursorCondition,
-          or(
-            //チャンネル作成者は見れる
-            eq(channels.createdUserId, query.userId),
-            hasViewableRoleCondition,
-            noUnviewableRoleCondition,
-            joinedCondition,
-          ),
-        ),
-      )
-      .orderBy(asc(channels.id))
-      .limit(50);
-
-    if (viewableChannels.length === 0) return [];
-
-    //閲覧ロールを別クエリで一括取得してチャンネルへ紐付ける(LEFT JOINによる行重複を防ぐ)
-    const roleRows = await db
-      .select({
-        channelId: channelViewableRoles.channelId,
-        roleId: channelViewableRoles.roleId,
-      })
-      .from(channelViewableRoles)
-      .where(
+    return await db.query.channels.findMany({
+      where: and(
+        query.cursorChannelId
+          ? gt(channels.id, query.cursorChannelId)
+          : undefined,
         inArray(
-          channelViewableRoles.channelId,
-          viewableChannels.map((c) => c.id),
+          channels.id,
+          getViewableChannelIdsSubquery({ userId: query.userId }),
         ),
-      );
-
-    const roleMap = new Map<string, { roleId: string }[]>();
-    for (const row of roleRows) {
-      const roles = roleMap.get(row.channelId) ?? [];
-      roles.push({ roleId: row.roleId });
-      roleMap.set(row.channelId, roles);
-    }
-
-    return viewableChannels.map((channel) => ({
-      ...channel,
-      ChannelViewableRole: roleMap.get(channel.id) ?? [],
-    }));
+      ),
+      with: {
+        ChannelViewableRole: {
+          columns: { roleId: true },
+        },
+      },
+      limit: 50,
+      orderBy: asc(channels.id),
+    });
   };
 
   //更新・作成

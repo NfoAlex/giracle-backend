@@ -1,6 +1,12 @@
 import { and, eq, exists, notExists, or } from "drizzle-orm";
 import { db } from "..";
-import { channelJoins, channels, channelViewableRoles, roleInfos, roleLinks } from "../db/schema";
+import {
+  channelJoins,
+  channels,
+  channelViewableRoles,
+  roleInfos,
+  roleLinks,
+} from "../db/schema";
 
 //指定ユーザーが閲覧可能なチャンネルIdを返すサブクエリ(他クエリのinArray条件用)
 export const getViewableChannelIdsSubquery = (query: { userId: string }) => {
@@ -19,7 +25,6 @@ export const getViewableChannelIdsSubquery = (query: { userId: string }) => {
   );
 
   //閲覧制限ロールが1件も設定されていないチャンネルは閲覧可
-  //(getViewableのnoUnviewableRoleConditionはhasViewableRoleConditionとのOR下でこれと同値)
   const noRoleRestrictionCondition = notExists(
     db
       .select()
