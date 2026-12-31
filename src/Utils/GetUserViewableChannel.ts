@@ -1,7 +1,7 @@
 import { QueryChannel } from "../queries/channel.query";
 
 /**
- * 指定のユーザーが閲覧できるチャンネル情報を取得する
+ * 指定のユーザーが閲覧できるチャンネルId一覧を取得する
  * @param _userId - ユーザーId
  * @returns
  */
