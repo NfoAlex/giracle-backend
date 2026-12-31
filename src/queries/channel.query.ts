@@ -138,12 +138,16 @@ export namespace QueryChannel {
 
     //manageServer権限を持つなら全チャンネルが見れる(CheckChannelVisibilityの判定と揃える)
     if (query.hasManageServer) {
-      return await db
-        .select()
-        .from(channels)
-        .where(cursorCondition)
-        .orderBy(asc(channels.id))
-        .limit(50);
+      return await db.query.channels.findMany({
+        where: cursorCondition,
+        with: {
+          ChannelViewableRole: {
+            columns: { roleId: true }
+          }
+        },
+        limit: 50,
+        orderBy: asc(channels.id)
+      });
     }
 
     //閲覧ロールが設定されているもので自分のロールがあるなら見れる
@@ -195,8 +199,8 @@ export namespace QueryChannel {
         ),
     );
 
-    //このユーザーが見れるチャンネルを取得
-    return await db
+    //このユーザーが見れるチャンネルを取得(相関サブクエリで"Channel"."id"を参照するため、エイリアスが付かないselectを使う)
+    const viewableChannels = await db
       .select()
       .from(channels)
       .where(
@@ -213,6 +217,34 @@ export namespace QueryChannel {
       )
       .orderBy(asc(channels.id))
       .limit(50);
+
+    if (viewableChannels.length === 0) return [];
+
+    //閲覧ロールを別クエリで一括取得してチャンネルへ紐付ける(LEFT JOINによる行重複を防ぐ)
+    const roleRows = await db
+      .select({
+        channelId: channelViewableRoles.channelId,
+        roleId: channelViewableRoles.roleId,
+      })
+      .from(channelViewableRoles)
+      .where(
+        inArray(
+          channelViewableRoles.channelId,
+          viewableChannels.map((c) => c.id),
+        ),
+      );
+
+    const roleMap = new Map<string, { roleId: string }[]>();
+    for (const row of roleRows) {
+      const roles = roleMap.get(row.channelId) ?? [];
+      roles.push({ roleId: row.roleId });
+      roleMap.set(row.channelId, roles);
+    }
+
+    return viewableChannels.map((channel) => ({
+      ...channel,
+      ChannelViewableRole: roleMap.get(channel.id) ?? [],
+    }));
   };
 
   //更新・作成
