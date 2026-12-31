@@ -123,6 +123,9 @@ export const ModelChannel = {
     ),
     userNotFound: t.Literal("User not found"),
     alreadyJoined: t.Literal("Already joined"),
+    channelLimitExceeded: t.Literal(
+      "You cannot let this user to join more than 1000 channels.",
+    ),
   },
   KickSuccess: t.Object({
     message: t.Literal("User kicked"),

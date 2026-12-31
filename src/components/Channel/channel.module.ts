@@ -256,7 +256,10 @@ export const channel = new Elysia({ prefix: "/channel" })
       },
       response: {
         200: ModelChannel.InviteSuccess,
-        400: ModelChannel.InviteError.alreadyJoined,
+        400: t.Union([
+          ModelChannel.InviteError.alreadyJoined,
+          ModelChannel.InviteError.channelLimitExceeded,
+        ]),
         403: ModelChannel.InviteError.notJoinedOrChannelNotFound,
         404: ModelChannel.InviteError.userNotFound,
       },

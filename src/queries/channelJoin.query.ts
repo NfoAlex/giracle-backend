@@ -66,6 +66,20 @@ export namespace QueryChannelJoin {
     return joinCount?.count ?? 0;
   };
 
+  //トランザクション内で指定ユーザーの参加チャンネル数を取得する
+  export const getJoinedChannelCountByUserInTx = (
+    tx: Tx,
+    query: { userId: string },
+  ) => {
+    const joinCount = tx
+      .select({ count: count() })
+      .from(channelJoins)
+      .where(eq(channelJoins.userId, query.userId))
+      .get();
+
+    return joinCount?.count ?? 0;
+  };
+
   //指定ユーザー群のうちチャンネルに参加しているもの(メンション通知対象の絞り込み用)
   export const getJoinsByUsersInChannelForMention = (query: {
     userIds: string[];
@@ -93,6 +107,19 @@ export namespace QueryChannelJoin {
       userId: query.userId,
       channelId: query.channelId,
     });
+  };
+
+  //トランザクション内で参加情報を保存する
+  export const insertJoinInTx = (
+    tx: Tx,
+    query: { channelId: string; userId: string },
+  ) => {
+    tx.insert(channelJoins)
+      .values({
+        userId: query.userId,
+        channelId: query.channelId,
+      })
+      .run();
   };
 
   //参加情報をまとめて保存(デフォルト参加チャンネルへの一括参加用)
