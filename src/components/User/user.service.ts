@@ -218,10 +218,8 @@ export namespace ServiceUser {
       }
     }
 
-    const viewableChannels = await Util.getUserViewableChannel(_userId);
-
     const usersFound = await QueryUser.getList({
-      viewableChannelIds: viewableChannels.map((vc) => vc.id),
+      _userId,
       length,
       cursorUser,
       username,
@@ -524,11 +522,9 @@ export namespace ServiceUser {
 
   export const GetUserInfo = async (sendersUserId: string, userId: string) => {
     //リクエスト送信者の閲覧可能チャンネルから対象ユーザーの参加チャンネルをフィルターする
-    const viewableChannels = await Util.getUserViewableChannel(sendersUserId);
-
     const user = await QueryUser.getSingleWithChannelsAndRoles({
       userId,
-      viewableChannelIds: viewableChannels.map((vc) => vc.id),
+      _userId: sendersUserId,
     });
     //ユーザーが存在しない場合
     if (!user) {

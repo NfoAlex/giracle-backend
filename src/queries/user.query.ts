@@ -1,5 +1,6 @@
 import { and, asc, eq, gt, inArray, not, or, sql } from "drizzle-orm";
 import { db } from "..";
+import { getViewableChannelIdsSubquery } from "../consts/query";
 import { channelJoins, roleLinks, users } from "../db/schema";
 import { Util } from "../Util";
 
@@ -137,7 +138,7 @@ export namespace QueryUser {
   //閲覧可能チャンネルの参加情報とロール付き取得(ユーザー情報表示用)
   export const getSingleWithChannelsAndRoles = (query: {
     userId: string;
-    viewableChannelIds: string[];
+    _userId: string;
   }) => {
     return db.query.users.findFirst({
       where: eq(users.id, query.userId),
@@ -146,7 +147,10 @@ export namespace QueryUser {
           columns: {
             channelId: true,
           },
-          where: inArray(channelJoins.channelId, query.viewableChannelIds),
+          where: inArray(
+            channelJoins.channelId,
+            getViewableChannelIdsSubquery({ userId: query._userId }),
+          ),
         },
         RoleLink: {
           columns: {
@@ -159,7 +163,7 @@ export namespace QueryUser {
 
   //ユーザー一覧(カーソルページネーションと名前・参加チャンネル絞り込み付き)
   export const getList = async (query: {
-    viewableChannelIds: string[];
+    _userId: string;
     length: number;
     cursorUser?: { createdAt: Date; id: string } | undefined;
     username?: string | undefined;
@@ -216,7 +220,10 @@ export namespace QueryUser {
           columns: {
             channelId: true,
           },
-          where: inArray(channelJoins.channelId, query.viewableChannelIds),
+          where: inArray(
+            channelJoins.channelId,
+            getViewableChannelIdsSubquery({ userId: query._userId }),
+          ),
         },
         RoleLink: {
           columns: {
