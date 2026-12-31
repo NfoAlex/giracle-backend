@@ -6,7 +6,7 @@ import { QueryChannel } from "../queries/channel.query";
  * @returns
  */
 export default async function GetUserViewableChannel(_userId: string) {
-  return await QueryChannel.getViewable({
+  return await QueryChannel.getAllViewableButOnlyIds({
     userId: _userId,
   });
 }

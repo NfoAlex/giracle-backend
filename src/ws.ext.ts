@@ -115,8 +115,8 @@ export const extWsHandler = new Elysia().ws("/ext/ws", {
     ws.subscribe(`user::${botData.remoteUserId}`);
 
     //Botユーザーの閲覧可能チャンネルへサブスク(作成者の権限で広げない)
-    const channelsViewable = await GetUserViewableChannel(botData.remoteUserId);
-    for (const channel of channelsViewable) {
+    const channelIdsViewable = await GetUserViewableChannel(botData.remoteUserId);
+    for (const channel of channelIdsViewable) {
       ws.subscribe(`bot::channel::${channel.id}`);
     }
 
