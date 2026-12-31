@@ -16,6 +16,23 @@ export namespace QueryChannelJoin {
     });
   };
 
+  //トランザクション内で参加情報を確認する(並列参加・招待時の競合防止用)
+  export const getJoinInTx = (
+    tx: Tx,
+    query: { channelId: string; userId: string },
+  ) => {
+    return tx
+      .select({ channelId: channelJoins.channelId })
+      .from(channelJoins)
+      .where(
+        and(
+          eq(channelJoins.userId, query.userId),
+          eq(channelJoins.channelId, query.channelId),
+        ),
+      )
+      .get();
+  };
+
   //チャンネル情報付きの参加情報(招待時の存在確認用)
   export const getJoinWithChannel = (query: {
     channelId: string;

@@ -1,7 +1,7 @@
-import { and, asc, eq, gt, inArray, not, or, sql } from "drizzle-orm";
+import { and, asc, eq, exists, gt, inArray, not, or, sql } from "drizzle-orm";
 import { db } from "..";
-import { getViewableChannelIdsSubquery } from "../consts/query";
-import { channelJoins, roleLinks, users } from "../db/schema";
+import { getViewableChannelCondition } from "../consts/query";
+import { channelJoins, channels, roleLinks, users } from "../db/schema";
 import { Util } from "../Util";
 
 export namespace QueryUser {
@@ -147,10 +147,18 @@ export namespace QueryUser {
           columns: {
             channelId: true,
           },
-          where: inArray(
-            channelJoins.channelId,
-            getViewableChannelIdsSubquery({ userId: query._userId }),
-          ),
+          where: (cj) =>
+            exists(
+              db
+                .select({ _: sql`1` })
+                .from(channels)
+                .where(
+                  and(
+                    eq(channels.id, cj.channelId),
+                    getViewableChannelCondition({ userId: query._userId }),
+                  ),
+                ),
+            ),
         },
         RoleLink: {
           columns: {
@@ -220,10 +228,18 @@ export namespace QueryUser {
           columns: {
             channelId: true,
           },
-          where: inArray(
-            channelJoins.channelId,
-            getViewableChannelIdsSubquery({ userId: query._userId }),
-          ),
+          where: (cj) =>
+            exists(
+              db
+                .select({ _: sql`1` })
+                .from(channels)
+                .where(
+                  and(
+                    eq(channels.id, cj.channelId),
+                    getViewableChannelCondition({ userId: query._userId }),
+                  ),
+                ),
+            ),
         },
         RoleLink: {
           columns: {

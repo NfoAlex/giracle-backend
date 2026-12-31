@@ -11,8 +11,12 @@ import {
   sql,
 } from "drizzle-orm";
 import { db } from "..";
-import { getViewableChannelIdsSubquery } from "../consts/query";
 import {
+  getViewableChannelCondition,
+  getViewableChannelIdsSubquery,
+} from "../consts/query";
+import {
+  channels,
   messageFileAttached,
   messageReactions,
   messages,
@@ -217,11 +221,32 @@ export namespace QueryMessage {
       }
     };
 
+    //チャンネル指定時は対象1件のみO(1)で可視判定し、未指定時は閲覧可能チャンネル集合で絞る
+    const channelCondition = query.channelId
+      ? and(
+          eq(messages.channelId, query.channelId),
+          exists(
+            db
+              .select({ _: sql`1` })
+              .from(channels)
+              .where(
+                and(
+                  eq(channels.id, query.channelId),
+                  getViewableChannelCondition({ userId: query._userId }),
+                ),
+              ),
+          ),
+        )
+      : inArray(
+          messages.channelId,
+          getViewableChannelIdsSubquery({ userId: query._userId }),
+        );
+
     const conditions: (SQL | undefined)[] = [
       query.content !== undefined
         ? sql`${messages.content} LIKE ${`%${Util.escapeLikePattern(query.content)}%`} ESCAPE '\\'`
         : undefined,
-      query.channelId ? eq(messages.channelId, query.channelId) : undefined,
+      channelCondition,
       query.userId !== undefined
         ? eq(messages.userId, query.userId)
         : undefined,
@@ -230,13 +255,7 @@ export namespace QueryMessage {
     ];
 
     return db.query.messages.findMany({
-      where: and(
-        ...conditions.filter((c): c is SQL => c !== undefined),
-        inArray(
-          messages.channelId,
-          getViewableChannelIdsSubquery({ userId: query._userId }),
-        ),
-      ),
+      where: and(...conditions.filter((c): c is SQL => c !== undefined)),
       with: {
         MessageUrlPreview: true,
         MessageFileAttached: true,

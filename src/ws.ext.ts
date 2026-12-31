@@ -4,7 +4,6 @@ import { consumeBotBucket } from "./Middlewares";
 import { QueryBot } from "./queries/bot.query";
 import { QueryUser } from "./queries/user.query";
 import { Util } from "./Util";
-import GetUserViewableChannel from "./Utils/GetUserViewableChannel";
 
 /**
  * Bot用 WebSocket ハンドラ ( /ext/ws )
@@ -115,7 +114,9 @@ export const extWsHandler = new Elysia().ws("/ext/ws", {
     ws.subscribe(`user::${botData.remoteUserId}`);
 
     //Botユーザーの閲覧可能チャンネルへサブスク(作成者の権限で広げない)
-    const channelIdsViewable = await GetUserViewableChannel(botData.remoteUserId);
+    const channelIdsViewable = await Util.getUserViewableChannel(
+      botData.remoteUserId,
+    );
     for (const channel of channelIdsViewable) {
       ws.subscribe(`bot::channel::${channel.id}`);
     }

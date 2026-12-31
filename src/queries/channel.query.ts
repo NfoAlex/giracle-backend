@@ -1,6 +1,9 @@
-import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { db } from "..";
-import { getViewableChannelIdsSubquery } from "../consts/query";
+import {
+  getViewableChannelCondition,
+  getViewableChannelIdsSubquery,
+} from "../consts/query";
 import { channels, messageReadTimes } from "../db/schema";
 import { Util } from "../Util";
 
@@ -72,10 +75,7 @@ export namespace QueryChannel {
       .where(
         and(
           eq(channels.id, query.cursorChannelId),
-          inArray(
-            channels.id,
-            getViewableChannelIdsSubquery({ userId: query._userId }),
-          ),
+          getViewableChannelCondition({ userId: query._userId }),
         ),
       )
       .get();
@@ -87,27 +87,33 @@ export namespace QueryChannel {
     cursorChannelName?: string | undefined;
   }) => {
     return await db.query.channels.findMany({
-      where: and(
-        //ワイルドカード(%,_)を無効化してLIKE検索(item 15)
-        sql`${channels.name} LIKE ${`${Util.escapeLikePattern(query.query)}%`} ESCAPE '\\'`,
-        inArray(
-          channels.id,
-          getViewableChannelIdsSubquery({ userId: query._userId }),
+      where: (c) =>
+        and(
+          //空文字時はLIKE条件を省略してインデックス順走査にする(ワイルドカードはエスケープ)
+          query.query !== ""
+            ? sql`${c.name} LIKE ${`${Util.escapeLikePattern(query.query)}%`} ESCAPE '\\'`
+            : undefined,
+          getViewableChannelCondition({
+            userId: query._userId,
+            channelColumns: c,
+          }),
+          //行値比較単体ではSQLiteがNOCASE索引をシークしないため>=条件を併記し、nameで決定的にタイブレークする
+          query.cursorChannelName !== undefined
+            ? and(
+                sql`${c.name} COLLATE NOCASE >= ${query.cursorChannelName}`,
+                sql`(${c.name} COLLATE NOCASE, ${c.name}) > (${query.cursorChannelName}, ${query.cursorChannelName})`,
+              )
+            : undefined,
         ),
-        //NOCASEで畳むと別名が同値になるため、nameで決定的にタイブレークして取りこぼしを防ぐ
-        query.cursorChannelName !== undefined
-          ? sql`(${channels.name} COLLATE NOCASE, ${channels.name}) > (${query.cursorChannelName}, ${query.cursorChannelName})`
-          : undefined,
-      ),
       with: {
         ChannelViewableRole: {
           columns: { roleId: true },
         },
       },
       limit: 50,
-      orderBy: (channels, { asc, sql }) => [
-        sql`${channels.name} COLLATE NOCASE`,
-        asc(channels.name),
+      orderBy: (c, { asc, sql }) => [
+        sql`${c.name} COLLATE NOCASE`,
+        asc(c.name),
       ],
     });
   };
@@ -140,15 +146,14 @@ export namespace QueryChannel {
     cursorChannelId?: string;
   }) => {
     return await db.query.channels.findMany({
-      where: and(
-        query.cursorChannelId
-          ? gt(channels.id, query.cursorChannelId)
-          : undefined,
-        inArray(
-          channels.id,
-          getViewableChannelIdsSubquery({ userId: query.userId }),
+      where: (c) =>
+        and(
+          query.cursorChannelId ? gt(c.id, query.cursorChannelId) : undefined,
+          getViewableChannelCondition({
+            userId: query.userId,
+            channelColumns: c,
+          }),
         ),
-      ),
       with: {
         ChannelViewableRole: {
           columns: { roleId: true },
