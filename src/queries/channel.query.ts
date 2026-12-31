@@ -128,11 +128,23 @@ export namespace QueryChannel {
     userId: string;
     userRoleIds: string[];
     hasManageServer: boolean;
+    cursorChannelId?: string;
   }) => {
     const userRoleIds = query.userRoleIds;
 
+    const cursorCondition = query.cursorChannelId
+      ? gt(channels.id, query.cursorChannelId)
+      : undefined;
+
     //manageServer権限を持つなら全チャンネルが見れる(CheckChannelVisibilityの判定と揃える)
-    if (query.hasManageServer) return await db.select().from(channels);
+    if (query.hasManageServer) {
+      return await db
+        .select()
+        .from(channels)
+        .where(cursorCondition)
+        .orderBy(asc(channels.id))
+        .limit(50);
+    }
 
     //閲覧ロールが設定されているもので自分のロールがあるなら見れる
     const hasViewableRoleCondition =
@@ -188,6 +200,8 @@ export namespace QueryChannel {
       .select()
       .from(channels)
       .where(
+        and(
+          cursorCondition,
         or(
           //チャンネル作成者は見れる
           eq(channels.createdUserId, query.userId),
@@ -195,7 +209,10 @@ export namespace QueryChannel {
           noUnviewableRoleCondition,
           joinedCondition,
         ),
-      );
+        ),
+      )
+      .orderBy(asc(channels.id))
+      .limit(50);
   };
 
   //更新・作成
