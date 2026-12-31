@@ -1,4 +1,3 @@
-import type { Channel } from "../db/schema";
 import { QueryChannel } from "../queries/channel.query";
 import { QueryRoleLink } from "../queries/roleLink.query";
 
