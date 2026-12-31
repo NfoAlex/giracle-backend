@@ -37,7 +37,7 @@ export namespace ServiceChannel {
       throw status(404, "Channel not found");
     }
 
-    //1000件を超えるのは無理(件数確認と挿入をアトミックに実行)
+    //1000件を超えるのは無理(既参加の再確認・件数確認・挿入をアトミックに実行)
     db.transaction((tx) => {
       const alreadyJoined = QueryChannelJoin.getJoinInTx(tx, {
         channelId,
@@ -94,11 +94,6 @@ export namespace ServiceChannel {
     }
 
     return channelData;
-  };
-
-  export const List = async (_userId: string) => {
-    //閲覧できるチャンネルを取得(可視判定はGetUserViewableChannelに集約)
-    return await Util.getUserViewableChannel(_userId);
   };
 
   export const GetHistory = async (
