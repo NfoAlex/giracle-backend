@@ -320,6 +320,14 @@ export namespace ServiceChannel {
       throw status(400, "Already joined");
     }
 
+    //1000件を超えるのは無理
+    const joinCount = QueryChannelJoin.getJoinedChannelCountByUser({
+      userId: targetUserId,
+    });
+    if (joinCount >= 1000) {
+      throw status(400, "You cannot let this user to join more than 1000 channels.");
+    }
+
     //チャンネル参加させる
     await QueryChannelJoin.insertJoin({ channelId, userId: targetUserId });
 
