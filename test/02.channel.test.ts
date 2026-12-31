@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from "bun:test";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, count, eq, inArray } from "drizzle-orm";
 import { db, NAME_MAX_LENGTH } from "../src";
 import {
+  channelJoins,
   channels,
   channelViewableRoles,
   inboxes,
@@ -81,6 +82,70 @@ describe("/channel/join", async () => {
     expect(res.ok).toBe(false);
     expect(res.status).toBe(404);
     expect(t).toBe("Channel not found");
+  });
+
+  it("参加チャンネル数が1000件に達している場合は参加できない", async () => {
+    const currentCount =
+      db
+        .select({ count: count() })
+        .from(channelJoins)
+        .where(eq(channelJoins.userId, "TESTUSER"))
+        .get()?.count ?? 0;
+    const neededCount = 1000 - currentCount;
+    const dummyChannelIds = Array.from(
+      { length: neededCount },
+      (_, i) => `LIMIT_DUMMY_CHANNEL_${i}`,
+    );
+    const targetChannelId = "LIMIT_TEST_TARGET_CHANNEL";
+
+    // 上限ちょうど(1000件)まで参加済み状態を作り、未参加の対象チャンネルを用意する
+    await db.insert(channels).values([
+      ...dummyChannelIds.map((id) => ({
+        id,
+        name: id,
+        description: "",
+        createdUserId: "TESTUSER",
+      })),
+      {
+        id: targetChannelId,
+        name: targetChannelId,
+        description: "",
+        createdUserId: "TESTUSER",
+      },
+    ]);
+    await db.insert(channelJoins).values(
+      dummyChannelIds.map((channelId) => ({
+        userId: "TESTUSER",
+        channelId,
+      })),
+    );
+
+    try {
+      const res = await FETCH({
+        path: "/channel/join",
+        method: "POST",
+        body: {
+          channelId: targetChannelId,
+        },
+      });
+      const t = await res.text();
+      expect(res.ok).toBe(false);
+      expect(res.status).toBe(400);
+      expect(t).toBe("You cannot join more than 1000 channels.");
+    } finally {
+      // 後続テストに影響しないようダミーデータを削除
+      await db
+        .delete(channelJoins)
+        .where(
+          and(
+            eq(channelJoins.userId, "TESTUSER"),
+            inArray(channelJoins.channelId, dummyChannelIds),
+          ),
+        );
+      await db
+        .delete(channels)
+        .where(inArray(channels.id, [...dummyChannelIds, targetChannelId]));
+    }
   });
 });
 
