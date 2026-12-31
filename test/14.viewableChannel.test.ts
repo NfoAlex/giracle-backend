@@ -12,7 +12,7 @@ import {
   users,
 } from "../src/db/schema";
 import { QueryChannel } from "../src/queries/channel.query";
-import { INIT } from "./util";
+import { createDummyChannels, INIT } from "./util";
 
 beforeAll(async () => {
   await INIT();
@@ -200,14 +200,7 @@ describe("QueryChannel.getViewable cursor & limit", () => {
       { userId: "VC_U_NORMAL", roleId: "VC_R_1" },
       { userId: "VC_U_ADMIN", roleId: "VC_R_ADMIN" },
     ]);
-    await db.insert(channels).values(
-      dummyIds.map((id) => ({
-        id,
-        name: id,
-        description: "",
-        createdUserId: "SYSTEM",
-      })),
-    );
+    const dummyFixture = await createDummyChannels({ ids: dummyIds });
     await db.insert(channelViewableRoles).values([
       { channelId: "VC_CH_001", roleId: "VC_R_1" },
       { channelId: "VC_CH_001", roleId: "VC_R_2" },
@@ -293,7 +286,7 @@ describe("QueryChannel.getViewable cursor & limit", () => {
         .delete(channelViewableRoles)
         .where(inArray(channelViewableRoles.channelId, dummyIds));
       await db.delete(roleLinks).where(inArray(roleLinks.userId, userIds));
-      await db.delete(channels).where(inArray(channels.id, dummyIds));
+      await dummyFixture.cleanup();
       await db.delete(roleInfos).where(inArray(roleInfos.id, roleIds));
       await db.delete(users).where(inArray(users.id, userIds));
     }

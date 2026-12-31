@@ -1,12 +1,11 @@
 import { beforeAll, describe, expect, it } from "bun:test";
 import { unlink } from "node:fs/promises";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { app, db, GIRACLE_SERVER_CONFIG, NAME_MAX_LENGTH } from "../src";
 import { ServiceUser } from "../src/components/User/user.service";
 import {
   botManages,
   channelJoins,
-  channels,
   channelViewableRoles,
   inboxes,
   messages,
@@ -19,7 +18,7 @@ import {
 } from "../src/db/schema";
 import { QueryUser } from "../src/queries/user.query";
 import { Util } from "../src/Util";
-import { FETCH, INIT } from "./util";
+import { createDummyChannels, FETCH, INIT } from "./util";
 
 // sharpのresizeを通せる最小PNG(1x1px)
 const PNG_BASE64 =
@@ -538,14 +537,7 @@ describe("/user/list", () => {
     const privateId = "ZZZ_U_OVER50_PRIVATE";
     const allIds = [...fillerIds, publicId, privateId];
 
-    await db.insert(channels).values(
-      allIds.map((id) => ({
-        id,
-        name: id,
-        description: "",
-        createdUserId: "SYSTEM",
-      })),
-    );
+    const fixture = await createDummyChannels({ ids: allIds });
     await db.insert(channelViewableRoles).values({
       channelId: privateId,
       roleId: "CompletePrivate",
@@ -574,17 +566,9 @@ describe("/user/list", () => {
       expect(joinedIds).not.toContain(privateId);
     } finally {
       await db
-        .delete(channelJoins)
-        .where(
-          and(
-            eq(channelJoins.userId, "TESTUSER"),
-            inArray(channelJoins.channelId, [publicId, privateId]),
-          ),
-        );
-      await db
         .delete(channelViewableRoles)
         .where(eq(channelViewableRoles.channelId, privateId));
-      await db.delete(channels).where(inArray(channels.id, allIds));
+      await fixture.cleanup();
     }
   });
 });
@@ -909,14 +893,7 @@ describe("/user/info/:id", () => {
     const privateId = "ZZZ_U_OVER50_INFO_PRIVATE";
     const allIds = [...fillerIds, publicId, privateId];
 
-    await db.insert(channels).values(
-      allIds.map((id) => ({
-        id,
-        name: id,
-        description: "",
-        createdUserId: "SYSTEM",
-      })),
-    );
+    const fixture = await createDummyChannels({ ids: allIds });
     await db.insert(channelViewableRoles).values({
       channelId: privateId,
       roleId: "CompletePrivate",
@@ -941,17 +918,9 @@ describe("/user/info/:id", () => {
       expect(joinedIds).not.toContain(privateId);
     } finally {
       await db
-        .delete(channelJoins)
-        .where(
-          and(
-            eq(channelJoins.userId, "TESTUSER"),
-            inArray(channelJoins.channelId, [publicId, privateId]),
-          ),
-        );
-      await db
         .delete(channelViewableRoles)
         .where(eq(channelViewableRoles.channelId, privateId));
-      await db.delete(channels).where(inArray(channels.id, allIds));
+      await fixture.cleanup();
     }
   });
 });

@@ -1,8 +1,7 @@
 import { beforeAll, describe, expect, it } from "bun:test";
-import { and, count, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db, NAME_MAX_LENGTH } from "../src";
 import {
-  channelJoins,
   channels,
   channelViewableRoles,
   inboxes,
@@ -12,7 +11,12 @@ import {
   messages,
   roleLinks,
 } from "../src/db/schema";
-import { FETCH, INIT } from "./util";
+import {
+  createDummyChannels,
+  FETCH,
+  INIT,
+  setupChannelLimitFixture,
+} from "./util";
 
 beforeAll(async () => {
   await INIT();
@@ -85,49 +89,20 @@ describe("/channel/join", async () => {
   });
 
   it("参加チャンネル数の1000件境界・他ユーザー非合算・エラー優先順位を検証", async () => {
-    const currentCount =
-      db
-        .select({ count: count() })
-        .from(channelJoins)
-        .where(eq(channelJoins.userId, "TESTUSER"))
-        .get()?.count ?? 0;
-    const neededCount = 999 - currentCount;
-    const dummyChannelIds = Array.from(
-      { length: neededCount },
-      (_, i) => `LIMIT_DUMMY_CHANNEL_${i}`,
-    );
     const target1000Id = "LIMIT_TEST_TARGET_1000";
     const targetChannelId = "LIMIT_TEST_TARGET_CHANNEL";
-    const allDummyChannelIds = [
-      ...dummyChannelIds,
-      target1000Id,
-      targetChannelId,
-    ];
-
-    // 999件まで参加済み状態を作り、1000件目と1001件目の対象チャンネルを用意する
-    await db.insert(channels).values(
-      allDummyChannelIds.map((id) => ({
-        id,
-        name: id,
-        description: "",
-        createdUserId: "TESTUSER",
-      })),
-    );
-    await db.insert(channelJoins).values(
-      dummyChannelIds.map((channelId) => ({
-        userId: "TESTUSER",
-        channelId,
-      })),
-    );
+    const fixture = await setupChannelLimitFixture({
+      userId: "TESTUSER",
+      prefix: "LIMIT_DUMMY_CHANNEL",
+      extraChannelIds: [target1000Id, targetChannelId],
+    });
 
     try {
       // 999件参加状態 -> 1000件目は参加成功
       const res1000 = await FETCH({
         path: "/channel/join",
         method: "POST",
-        body: {
-          channelId: target1000Id,
-        },
+        body: { channelId: target1000Id },
       });
       expect(res1000.ok).toBe(true);
       expect(res1000.status).toBe(200);
@@ -136,22 +111,19 @@ describe("/channel/join", async () => {
       const res1001 = await FETCH({
         path: "/channel/join",
         method: "POST",
-        body: {
-          channelId: targetChannelId,
-        },
+        body: { channelId: targetChannelId },
       });
-      const t = await res1001.text();
       expect(res1001.ok).toBe(false);
       expect(res1001.status).toBe(400);
-      expect(t).toBe("You cannot join more than 1000 channels.");
+      expect(await res1001.text()).toBe(
+        "You cannot join more than 1000 channels.",
+      );
 
       // 他ユーザーの参加件数は合算されない
       const resOtherUser = await FETCH({
         path: "/channel/join",
         method: "POST",
-        body: {
-          channelId: targetChannelId,
-        },
+        body: { channelId: targetChannelId },
         useSecondaryUser: true,
       });
       expect(resOtherUser.ok).toBe(true);
@@ -161,9 +133,7 @@ describe("/channel/join", async () => {
       const resAlready = await FETCH({
         path: "/channel/join",
         method: "POST",
-        body: {
-          channelId: "TESTCHANNEL1",
-        },
+        body: { channelId: "TESTCHANNEL1" },
       });
       expect(resAlready.status).toBe(400);
       expect(await resAlready.text()).toBe("Already joined");
@@ -172,31 +142,12 @@ describe("/channel/join", async () => {
       const resNotFound = await FETCH({
         path: "/channel/join",
         method: "POST",
-        body: {
-          channelId: "LIMIT_NON_EXISTENT_CHANNEL",
-        },
+        body: { channelId: "LIMIT_NON_EXISTENT_CHANNEL" },
       });
       expect(resNotFound.status).toBe(404);
       expect(await resNotFound.text()).toBe("Channel not found");
     } finally {
-      // 後続テストに影響しないようダミーデータを削除
-      await db
-        .delete(channelJoins)
-        .where(
-          and(
-            eq(channelJoins.userId, "TESTUSER"),
-            inArray(channelJoins.channelId, [...dummyChannelIds, target1000Id]),
-          ),
-        );
-      await db
-        .delete(channelJoins)
-        .where(
-          and(
-            eq(channelJoins.userId, "TESTUSER2"),
-            eq(channelJoins.channelId, targetChannelId),
-          ),
-        );
-      await db.delete(channels).where(inArray(channels.id, allDummyChannelIds));
+      await fixture.cleanup();
     }
   });
 });
@@ -1089,14 +1040,7 @@ describe("/channel/search", async () => {
     const targetId = "ZZZ_OVER50_TARGET";
     const allIds = [...fillerIds, cursorId, targetId];
 
-    await db.insert(channels).values(
-      allIds.map((id) => ({
-        id,
-        name: id,
-        description: "",
-        createdUserId: "SYSTEM",
-      })),
-    );
+    const fixture = await createDummyChannels({ ids: allIds });
 
     try {
       const resAll = await FETCH({
@@ -1120,7 +1064,7 @@ describe("/channel/search", async () => {
       expect(resCursor.ok).toBe(true);
       expect(jCursor.data.map((c: { id: string }) => c.id)).toEqual([targetId]);
     } finally {
-      await db.delete(channels).where(inArray(channels.id, allIds));
+      await fixture.cleanup();
     }
   });
 });
@@ -1214,6 +1158,63 @@ describe("/channel/invite", async () => {
     expect(t).toBe("Role level not enough");
     expect(res.ok).toBe(false);
     expect(res.status).toBe(401);
+  });
+
+  it("招待対象ユーザーの参加チャンネル数1000件境界・エラー優先順位を検証", async () => {
+    const target1000Id = "INVITE_LIMIT_TARGET_1000";
+    const target1001Id = "INVITE_LIMIT_TARGET_1001";
+    const fixture = await setupChannelLimitFixture({
+      userId: "TESTUSER2",
+      prefix: "INVITE_LIMIT_DUMMY",
+      extraChannelIds: [target1000Id, target1001Id],
+      extraJoins: [
+        { userId: "TESTUSER", channelId: target1000Id },
+        { userId: "TESTUSER", channelId: target1001Id },
+      ],
+    });
+
+    try {
+      // 999件参加状態 -> 1000件目は招待成功(招待者の参加件数は合算されない)
+      const res1000 = await FETCH({
+        path: "/channel/invite",
+        method: "POST",
+        body: { userId: "TESTUSER2", channelId: target1000Id },
+      });
+      expect(res1000.ok).toBe(true);
+      expect(res1000.status).toBe(200);
+
+      // 1000件参加状態 -> 1001件目はエラー
+      const res1001 = await FETCH({
+        path: "/channel/invite",
+        method: "POST",
+        body: { userId: "TESTUSER2", channelId: target1001Id },
+      });
+      expect(res1001.ok).toBe(false);
+      expect(res1001.status).toBe(400);
+      expect(await res1001.text()).toBe(
+        "You cannot let this user to join more than 1000 channels.",
+      );
+
+      // 1000件到達状態でも既参加エラー(Already joined)が優先される
+      const resAlready = await FETCH({
+        path: "/channel/invite",
+        method: "POST",
+        body: { userId: "TESTUSER2", channelId: "TESTCHANNEL1" },
+      });
+      expect(resAlready.status).toBe(400);
+      expect(await resAlready.text()).toBe("Already joined");
+
+      // 1000件到達状態でも存在しないユーザーは404が優先される
+      const resNotFound = await FETCH({
+        path: "/channel/invite",
+        method: "POST",
+        body: { userId: "INVITE_LIMIT_NO_USER", channelId: target1001Id },
+      });
+      expect(resNotFound.status).toBe(404);
+      expect(await resNotFound.text()).toBe("User not found");
+    } finally {
+      await fixture.cleanup();
+    }
   });
 });
 
