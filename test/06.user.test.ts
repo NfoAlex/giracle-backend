@@ -1,11 +1,13 @@
 import { beforeAll, describe, expect, it } from "bun:test";
 import { unlink } from "node:fs/promises";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { app, db, GIRACLE_SERVER_CONFIG, NAME_MAX_LENGTH } from "../src";
 import { ServiceUser } from "../src/components/User/user.service";
 import {
   botManages,
   channelJoins,
+  channels,
+  channelViewableRoles,
   inboxes,
   messages,
   notificationDevices,
@@ -526,6 +528,65 @@ describe("/user/list", () => {
     expect(res.ok).toBe(false);
     expect(t).toContain("somethin went wrong :(");
   });
+
+  it("正常 :: 閲覧可能チャンネルが50件を超えてもChannelJoinの可視フィルタが正しく効く", async () => {
+    const fillerIds = Array.from(
+      { length: 54 },
+      (_, i) => `U_OVER50_CH_${String(i + 1).padStart(3, "0")}`,
+    );
+    const publicId = "ZZZ_U_OVER50_PUBLIC";
+    const privateId = "ZZZ_U_OVER50_PRIVATE";
+    const allIds = [...fillerIds, publicId, privateId];
+
+    await db.insert(channels).values(
+      allIds.map((id) => ({
+        id,
+        name: id,
+        description: "",
+        createdUserId: "SYSTEM",
+      })),
+    );
+    await db.insert(channelViewableRoles).values({
+      channelId: privateId,
+      roleId: "CompletePrivate",
+    });
+    await db.insert(channelJoins).values([
+      { userId: "TESTUSER", channelId: publicId },
+      { userId: "TESTUSER", channelId: privateId },
+    ]);
+
+    try {
+      const res = await FETCH({
+        path: "/user/list?username=testsystemuser",
+        method: "GET",
+        useSecondaryUser: true,
+      });
+      const j = await res.json();
+      expect(res.ok).toBe(true);
+      const targetUser = j.data.find(
+        (u: { id: string }) => u.id === "TESTUSER",
+      );
+      expect(targetUser).toBeDefined();
+      const joinedIds = targetUser.ChannelJoin.map(
+        (c: { channelId: string }) => c.channelId,
+      );
+      expect(joinedIds).toContain(publicId);
+      expect(joinedIds).not.toContain(privateId);
+    } finally {
+      await db
+        .delete(channelJoins)
+        .where(
+          and(
+            eq(channelJoins.userId, "TESTUSER"),
+            inArray(channelJoins.channelId, [publicId, privateId]),
+          ),
+        );
+      await db
+        .delete(channelViewableRoles)
+        .where(eq(channelViewableRoles.channelId, privateId));
+      await db.delete(channels).where(inArray(channels.id, allIds));
+    }
+  });
 });
 
 describe("/user/icon & /user/banner", () => {
@@ -837,6 +898,61 @@ describe("/user/info/:id", () => {
     expect(res.ok).toBe(false);
     expect(res.status).toBe(404);
     expect(t).toBe("User not found");
+  });
+
+  it("正常 :: 閲覧可能チャンネルが50件を超えてもChannelJoinの可視フィルタが正しく効く", async () => {
+    const fillerIds = Array.from(
+      { length: 54 },
+      (_, i) => `U_OVER50_INFO_CH_${String(i + 1).padStart(3, "0")}`,
+    );
+    const publicId = "ZZZ_U_OVER50_INFO_PUBLIC";
+    const privateId = "ZZZ_U_OVER50_INFO_PRIVATE";
+    const allIds = [...fillerIds, publicId, privateId];
+
+    await db.insert(channels).values(
+      allIds.map((id) => ({
+        id,
+        name: id,
+        description: "",
+        createdUserId: "SYSTEM",
+      })),
+    );
+    await db.insert(channelViewableRoles).values({
+      channelId: privateId,
+      roleId: "CompletePrivate",
+    });
+    await db.insert(channelJoins).values([
+      { userId: "TESTUSER", channelId: publicId },
+      { userId: "TESTUSER", channelId: privateId },
+    ]);
+
+    try {
+      const res = await FETCH({
+        path: "/user/info/TESTUSER",
+        method: "GET",
+        useSecondaryUser: true,
+      });
+      const j = await res.json();
+      expect(res.ok).toBe(true);
+      const joinedIds = j.data.ChannelJoin.map(
+        (c: { channelId: string }) => c.channelId,
+      );
+      expect(joinedIds).toContain(publicId);
+      expect(joinedIds).not.toContain(privateId);
+    } finally {
+      await db
+        .delete(channelJoins)
+        .where(
+          and(
+            eq(channelJoins.userId, "TESTUSER"),
+            inArray(channelJoins.channelId, [publicId, privateId]),
+          ),
+        );
+      await db
+        .delete(channelViewableRoles)
+        .where(eq(channelViewableRoles.channelId, privateId));
+      await db.delete(channels).where(inArray(channels.id, allIds));
+    }
   });
 });
 
