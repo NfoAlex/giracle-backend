@@ -13,19 +13,6 @@ const ChannelSchema = t.Object({
   createdUserId: t.String(),
 });
 
-const ChannelWithViewableRoleSchema = t.Object({
-  id: t.String(),
-  name: t.String(),
-  description: t.String(),
-  isArchived: t.Boolean(),
-  createdUserId: t.String(),
-  ChannelViewableRole: t.Array(
-    t.Object({
-      roleId: t.String(),
-    }),
-  ),
-});
-
 const MessageUrlPreviewSchema = t.Object({
   id: t.Number(),
   url: t.String(),
@@ -91,7 +78,7 @@ export const ModelChannel = {
   },
   GetInfoSuccess: t.Object({
     message: t.Literal("Channel info ready"),
-    data: ChannelWithViewableRoleSchema,
+    data: ChannelSchema,
   }),
   GetInfoError: {
     channelNotFound: t.Literal("Channel not found"),
@@ -146,7 +133,7 @@ export const ModelChannel = {
   },
   UpdateSuccess: t.Object({
     message: t.Literal("Channel updated"),
-    data: ChannelWithViewableRoleSchema,
+    data: ChannelSchema,
   }),
   UpdateError: {
     channelNotFound: t.Literal("Channel not found"),
