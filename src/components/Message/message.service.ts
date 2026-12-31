@@ -128,24 +128,19 @@ export namespace ServiceMessage {
     _userId: string,
     sort: "asc" | "desc" | undefined = "desc",
   ) => {
-    //チャンネル指定が無かった時用のユーザーが閲覧できるチャンネルId配列
-    let viewableChannelIds: string[] = [];
     //チャンネル指定があるなら閲覧制限を確認する、無いならユーザーが閲覧できるチャンネルを取得
     if (channelId) {
       //チャンネルの閲覧制限があるか確認
       if (!(await Util.checkChannelVisibility(channelId, _userId))) {
         throw status(403, "You are not allowed to view this channel");
       }
-    } else {
-      const viewableChannels = await Util.getUserViewableChannel(_userId);
-      viewableChannelIds = viewableChannels.map((channel) => channel.id);
     }
 
     //メッセージを検索する
     const messagesFound = await QueryMessage.search({
+      _userId,
       content,
       channelId,
-      viewableChannelIds,
       userId,
       hasUrlPreview,
       hasFileAttachment,

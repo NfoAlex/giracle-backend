@@ -18,6 +18,7 @@ import {
   messageUrlPreviews,
 } from "../db/schema";
 import { Util } from "../Util";
+import { getViewableChannelIdsSubquery } from "../consts/query";
 
 export namespace QueryMessage {
   //bun-sqliteの同期トランザクション。呼び出し側のdb.transactionから受け取る
@@ -176,9 +177,9 @@ export namespace QueryMessage {
 
   //メッセージ検索
   export const search = (query: {
+    _userId: string,
     content?: string | undefined;
     channelId?: string | undefined;
-    viewableChannelIds: string[];
     userId?: string | undefined;
     hasUrlPreview?: boolean | undefined;
     hasFileAttachment?: boolean | undefined;
@@ -216,18 +217,11 @@ export namespace QueryMessage {
       }
     };
 
-    //チャンネル条件(指定が無い場合は閲覧可能チャンネルに限定、0件なら結果無し)
-    const channelCondition = query.channelId
-      ? eq(messages.channelId, query.channelId)
-      : query.viewableChannelIds.length > 0
-        ? inArray(messages.channelId, query.viewableChannelIds)
-        : sql`false`;
-
     const conditions: (SQL | undefined)[] = [
       query.content !== undefined
         ? sql`${messages.content} LIKE ${`%${Util.escapeLikePattern(query.content)}%`} ESCAPE '\\'`
         : undefined,
-      channelCondition,
+      query.channelId ? eq(messages.channelId, query.channelId) : undefined,
       query.userId !== undefined
         ? eq(messages.userId, query.userId)
         : undefined,
@@ -236,7 +230,10 @@ export namespace QueryMessage {
     ];
 
     return db.query.messages.findMany({
-      where: and(...conditions.filter((c): c is SQL => c !== undefined)),
+      where: and(
+        ...conditions.filter((c): c is SQL => c !== undefined),
+        inArray(messages.channelId, getViewableChannelIdsSubquery({ userId: query._userId }))
+      ),
       with: {
         MessageUrlPreview: true,
         MessageFileAttached: true,
