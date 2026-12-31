@@ -121,17 +121,13 @@ export namespace QueryChannel {
     });
   };
 
+  /**
+   * 指定したユーザーIdの閲覧可能チャンネルIdをすべて取得する
+   * @param query userId
+   * @returns
+   */
   export const getAllViewableButOnlyIds = async (query: { userId: string }) => {
-    return await db.query.channels.findMany({
-      where: and(
-        inArray(
-          channels.id,
-          getViewableChannelIdsSubquery({ userId: query.userId }),
-        ),
-      ),
-      columns: { id: true },
-      orderBy: asc(channels.id),
-    });
+    return await getViewableChannelIdsSubquery(query).orderBy(asc(channels.id));
   };
 
   /**
