@@ -11,6 +11,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { db } from "..";
+import { getViewableChannelIdsSubquery } from "../consts/query";
 import {
   channelJoins,
   channels,
@@ -79,7 +80,7 @@ export namespace QueryChannel {
 
   export const getCursorChannel = (query: {
     cursorChannelId: string;
-    viewableChannelIds: string[];
+    _userId: string;
   }) => {
     return db
       .select({ name: channels.name })
@@ -87,7 +88,10 @@ export namespace QueryChannel {
       .where(
         and(
           eq(channels.id, query.cursorChannelId),
-          inArray(channels.id, query.viewableChannelIds),
+          inArray(
+            channels.id,
+            getViewableChannelIdsSubquery({ userId: query._userId }),
+          ),
         ),
       )
       .get();
@@ -95,14 +99,17 @@ export namespace QueryChannel {
 
   export const searchViewableChannels = async (query: {
     query: string;
-    viewableChannelIds: string[];
+    _userId: string;
     cursorChannelName?: string | undefined;
   }) => {
     return await db.query.channels.findMany({
       where: and(
         //ワイルドカード(%,_)を無効化してLIKE検索(item 15)
         sql`${channels.name} LIKE ${`${Util.escapeLikePattern(query.query)}%`} ESCAPE '\\'`,
-        inArray(channels.id, query.viewableChannelIds),
+        inArray(
+          channels.id,
+          getViewableChannelIdsSubquery({ userId: query._userId }),
+        ),
         //NOCASEで畳むと別名が同値になるため、nameで決定的にタイブレークして取りこぼしを防ぐ
         query.cursorChannelName !== undefined
           ? sql`(${channels.name} COLLATE NOCASE, ${channels.name}) > (${query.cursorChannelName}, ${query.cursorChannelName})`

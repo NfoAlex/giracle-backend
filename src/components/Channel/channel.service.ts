@@ -270,18 +270,11 @@ export namespace ServiceChannel {
     _userId: string,
     cursorChannelId?: string,
   ) => {
-    //閲覧できるチャンネルをId配列で取得
-    const channelViewable = await Util.getUserViewableChannel(_userId);
-    const channelIdsViewable = channelViewable.map((c) => c.id);
-
-    //見えるチャンネルが無ければ検索結果も空
-    if (channelIdsViewable.length === 0) return [];
-
     let cursorChannelName: string | undefined;
     if (cursorChannelId !== undefined) {
       const cursorChannel = await QueryChannel.getCursorChannel({
         cursorChannelId,
-        viewableChannelIds: channelIdsViewable,
+        _userId,
       });
       if (cursorChannel === undefined)
         throw status(400, "Cursor channel does not exist");
@@ -291,7 +284,7 @@ export namespace ServiceChannel {
     //チャンネル検索(大小を区別しない前方一致)
     return await QueryChannel.searchViewableChannels({
       query,
-      viewableChannelIds: channelIdsViewable,
+      _userId,
       cursorChannelName,
     });
   };
