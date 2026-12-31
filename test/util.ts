@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import { $ } from "bun";
 import { count, eq, inArray } from "drizzle-orm";
 import { app, reloadServerConfig } from "../src";
+import { CONSTANT_VARIABLES } from "../src/consts/consts";
 import { db } from "../src/db";
 import {
   botManages,
@@ -387,7 +388,7 @@ export async function createDummyChannels({
 export async function setupChannelLimitFixture({
   userId,
   prefix,
-  targetCount = 999,
+  targetCount = CONSTANT_VARIABLES.MAX_CHANNEL_JOIN_NUMBER - 1,
   extraChannelIds = [],
   extraJoins = [],
   createdUserId = "TESTUSER",
