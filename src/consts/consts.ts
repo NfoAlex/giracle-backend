@@ -1,0 +1,3 @@
+export const CONSTANT_VARIABLES = {
+  MAX_CHANNEL_JOIN_NUMBER: 1000,
+};

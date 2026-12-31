@@ -2,6 +2,7 @@ import { rm } from "node:fs/promises";
 import { status } from "elysia";
 import { imageSize } from "image-size";
 import { db } from "../..";
+import { CONSTANT_VARIABLES } from "../../consts/consts";
 import type { Message } from "../../db/schema";
 import { QueryChannel } from "../../queries/channel.query";
 import { QueryChannelJoin } from "../../queries/channelJoin.query";
@@ -50,8 +51,13 @@ export namespace ServiceChannel {
       const joinCount = QueryChannelJoin.getJoinedChannelCountByUserInTx(tx, {
         userId: _userId,
       });
-      if (joinCount >= 1000) {
-        throw status(400, "You cannot join more than 1000 channels.");
+      if (joinCount >= CONSTANT_VARIABLES.MAX_CHANNEL_JOIN_NUMBER) {
+        throw status(
+          400,
+          "You cannot join more than " +
+            CONSTANT_VARIABLES.MAX_CHANNEL_JOIN_NUMBER +
+            " channels.",
+        );
       }
 
       QueryChannelJoin.insertJoinInTx(tx, { channelId, userId: _userId });
@@ -338,10 +344,12 @@ export namespace ServiceChannel {
       const joinCount = QueryChannelJoin.getJoinedChannelCountByUserInTx(tx, {
         userId: targetUserId,
       });
-      if (joinCount >= 1000) {
+      if (joinCount >= CONSTANT_VARIABLES.MAX_CHANNEL_JOIN_NUMBER) {
         throw status(
           400,
-          "You cannot let this user to join more than 1000 channels.",
+          "You cannot let this user to join more than " +
+            CONSTANT_VARIABLES.MAX_CHANNEL_JOIN_NUMBER +
+            " channels.",
         );
       }
 
