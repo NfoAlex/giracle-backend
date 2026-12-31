@@ -262,10 +262,15 @@ describe("/channel/list", async () => {
     );
     expect(channelOne?.id).toBe("TESTCHANNEL1");
     expect(channelOne?.name).toBe("General");
+    expect(channelOne?.ChannelViewableRole).toEqual([]);
     expect(channelTwo?.id).toBe("TESTCHANNEL2");
     expect(channelTwo?.name).toBe("Random");
+    expect(channelTwo?.ChannelViewableRole).toEqual([]);
     expect(channelThree?.id).toBe("TESTCHANNEL3");
     expect(channelThree?.name).toBe("Private Channel");
+    expect(channelThree?.ChannelViewableRole).toEqual([
+      { roleId: "ChannelPrivateViewer" },
+    ]);
   });
 
   it("正常 :: プライベートチャンネルが非表示になっていることを確認", async () => {
@@ -536,6 +541,7 @@ describe("/channel/search", async () => {
     expect(res.ok).toBe(true);
     expect(j.data.length).toBe(1);
     expect(j.data[0].id).toBe("TESTCHANNEL1");
+    expect(j.data[0].ChannelViewableRole).toEqual([]);
   });
 
   it("クエリー無し", async () => {
@@ -825,6 +831,9 @@ describe("/channel/search", async () => {
       expect(j.data.map((c: { id: string }) => c.id)).toEqual([
         "TESTCHANNEL_CREATOR",
       ]);
+      expect(j.data[0].ChannelViewableRole).toEqual([
+        { roleId: "ChannelPrivateViewer" },
+      ]);
       //同じチャンネルがget-infoでも取得できる(以前は404で不一致だった)
       const info = await FETCH({
         path: "/channel/get-info/TESTCHANNEL_CREATOR",
@@ -857,13 +866,21 @@ describe("/channel/search", async () => {
       });
       const j = await res.json();
       expect(res.ok).toBe(true);
-      expect(j.data.map((c: { id: string }) => c.id)).toContain("TESTCHANNEL4");
+      const ch4 = j.data.find(
+        (c: { id: string }) => c.id === "TESTCHANNEL4",
+      );
+      expect(ch4).toBeDefined();
+      expect(ch4.ChannelViewableRole).toEqual([{ roleId: "CompletePrivate" }]);
 
       const list = await FETCH({ path: "/channel/list", method: "GET" });
       const jList = await list.json();
-      expect(jList.data.map((c: { id: string }) => c.id)).toContain(
-        "TESTCHANNEL4",
+      const ch4List = jList.data.find(
+        (c: { id: string }) => c.id === "TESTCHANNEL4",
       );
+      expect(ch4List).toBeDefined();
+      expect(ch4List.ChannelViewableRole).toEqual([
+        { roleId: "CompletePrivate" },
+      ]);
     } finally {
       await db
         .delete(roleLinks)
