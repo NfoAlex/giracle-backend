@@ -76,6 +76,7 @@ export const ModelChannel = {
   JoinError: {
     alreadyJoined: t.Literal("Already joined"),
     channelNotFound: t.Literal("Channel not found"),
+    channelLimitExceeded: t.Literal("You cannot join more than 1000 channels."),
   },
   LeaveSuccess: t.Object({
     message: t.Literal("Channel left"),

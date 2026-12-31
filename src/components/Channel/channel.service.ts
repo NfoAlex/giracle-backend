@@ -37,6 +37,12 @@ export namespace ServiceChannel {
       throw status(404, "Channel not found");
     }
 
+    //1000件を超えるのは無理
+    const joinCount = QueryChannelJoin.getJoinedChannelCountByUser({ userId: _userId });
+    if (joinCount >= 1000) {
+      throw status(400, "You cannot join more than 1000 channels.");
+    }
+
     await QueryChannelJoin.insertJoin({ channelId, userId: _userId });
 
     return;

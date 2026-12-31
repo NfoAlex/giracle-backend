@@ -46,7 +46,10 @@ export const channel = new Elysia({ prefix: "/channel" })
       },
       response: {
         200: ModelChannel.JoinSuccess,
-        400: ModelChannel.JoinError.alreadyJoined,
+        400: t.Union([
+          ModelChannel.JoinError.alreadyJoined,
+          ModelChannel.JoinError.channelLimitExceeded,
+        ]),
         404: ModelChannel.JoinError.channelNotFound,
       },
     },

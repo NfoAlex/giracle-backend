@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, count, eq, inArray } from "drizzle-orm";
 import { db } from "..";
 import { channelJoins, users } from "../db/schema";
 
@@ -53,6 +53,15 @@ export namespace QueryChannelJoin {
       where: eq(channelJoins.userId, query.userId),
       columns: { channelId: true },
     });
+  };
+
+  //指定ユーザーの参加チャンネル数を取得
+  export const getJoinedChannelCountByUser = (query: { userId: string; }) => {
+    const joinCount = db.select({ count: count() }).from(channelJoins)
+      .where(eq(channelJoins.userId, query.userId))
+      .get();
+
+    return joinCount?.count ?? 0;
   };
 
   //指定ユーザー群のうちチャンネルに参加しているもの(メンション通知対象の絞り込み用)
