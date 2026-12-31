@@ -39,6 +39,14 @@ export namespace ServiceChannel {
 
     //1000件を超えるのは無理(件数確認と挿入をアトミックに実行)
     db.transaction((tx) => {
+      const alreadyJoined = QueryChannelJoin.getJoinInTx(tx, {
+        channelId,
+        userId: _userId,
+      });
+      if (alreadyJoined !== undefined) {
+        throw status(400, "Already joined");
+      }
+
       const joinCount = QueryChannelJoin.getJoinedChannelCountByUserInTx(tx, {
         userId: _userId,
       });
@@ -322,8 +330,16 @@ export namespace ServiceChannel {
       throw status(400, "Already joined");
     }
 
-    //1000件を超えるのは無理(件数確認と挿入をアトミックに実行)
+    //1000件を超えるのは無理(既参加の再確認・件数確認・挿入をアトミックに実行)
     db.transaction((tx) => {
+      const alreadyJoined = QueryChannelJoin.getJoinInTx(tx, {
+        channelId,
+        userId: targetUserId,
+      });
+      if (alreadyJoined !== undefined) {
+        throw status(400, "Already joined");
+      }
+
       const joinCount = QueryChannelJoin.getJoinedChannelCountByUserInTx(tx, {
         userId: targetUserId,
       });
