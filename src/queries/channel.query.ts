@@ -121,7 +121,24 @@ export namespace QueryChannel {
     });
   };
 
-  //ユーザーが閲覧できるチャンネル一覧
+  export const getAllViewableButOnlyIds = async (query: { userId: string }) => {
+    return await db.query.channels.findMany({
+      where: and(
+        inArray(
+          channels.id,
+          getViewableChannelIdsSubquery({ userId: query.userId }),
+        ),
+      ),
+      columns: { id: true },
+      orderBy: asc(channels.id),
+    });
+  };
+
+  /**
+   * 指定したユーザーIdの閲覧可能チャンネルを取得する。50件ごと。
+   * @param query userId, cursorChannelId?
+   * @returns
+   */
   export const getViewable = async (query: {
     userId: string;
     cursorChannelId?: string;
