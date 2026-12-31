@@ -500,7 +500,6 @@ describe("/channel/search", async () => {
       method: "GET",
     });
     const j = await res.json();
-    console.log("02.channel :: /channel/search : ", j);
     expect(res.ok).toBe(true);
     expect(j.data.length).toBe(3);
     expect(j.data[0].id).toBe("TESTCHANNEL1");
