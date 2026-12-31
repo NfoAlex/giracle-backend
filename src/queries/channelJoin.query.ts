@@ -56,8 +56,10 @@ export namespace QueryChannelJoin {
   };
 
   //指定ユーザーの参加チャンネル数を取得
-  export const getJoinedChannelCountByUser = (query: { userId: string; }) => {
-    const joinCount = db.select({ count: count() }).from(channelJoins)
+  export const getJoinedChannelCountByUser = (query: { userId: string }) => {
+    const joinCount = db
+      .select({ count: count() })
+      .from(channelJoins)
       .where(eq(channelJoins.userId, query.userId))
       .get();
 

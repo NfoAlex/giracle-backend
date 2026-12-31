@@ -196,9 +196,7 @@ describe("/channel/join", async () => {
             eq(channelJoins.channelId, targetChannelId),
           ),
         );
-      await db
-        .delete(channels)
-        .where(inArray(channels.id, allDummyChannelIds));
+      await db.delete(channels).where(inArray(channels.id, allDummyChannelIds));
     }
   });
 });
@@ -977,9 +975,7 @@ describe("/channel/search", async () => {
       });
       const j = await res.json();
       expect(res.ok).toBe(true);
-      const ch4 = j.data.find(
-        (c: { id: string }) => c.id === "TESTCHANNEL4",
-      );
+      const ch4 = j.data.find((c: { id: string }) => c.id === "TESTCHANNEL4");
       expect(ch4).toBeDefined();
       expect(ch4.ChannelViewableRole).toEqual([{ roleId: "CompletePrivate" }]);
 
@@ -1067,9 +1063,7 @@ describe("/channel/search", async () => {
       });
       const j = await res.json();
       expect(res.ok).toBe(true);
-      const ch3 = j.data.find(
-        (c: { id: string }) => c.id === "TESTCHANNEL3",
-      );
+      const ch3 = j.data.find((c: { id: string }) => c.id === "TESTCHANNEL3");
       expect(ch3).toBeDefined();
       expect(ch3.ChannelViewableRole).toEqual([
         { roleId: "ChannelPrivateViewer" },

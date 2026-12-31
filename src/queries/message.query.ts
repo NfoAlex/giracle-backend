@@ -11,6 +11,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { db } from "..";
+import { getViewableChannelIdsSubquery } from "../consts/query";
 import {
   messageFileAttached,
   messageReactions,
@@ -18,7 +19,6 @@ import {
   messageUrlPreviews,
 } from "../db/schema";
 import { Util } from "../Util";
-import { getViewableChannelIdsSubquery } from "../consts/query";
 
 export namespace QueryMessage {
   //bun-sqliteの同期トランザクション。呼び出し側のdb.transactionから受け取る
@@ -177,7 +177,7 @@ export namespace QueryMessage {
 
   //メッセージ検索
   export const search = (query: {
-    _userId: string,
+    _userId: string;
     content?: string | undefined;
     channelId?: string | undefined;
     userId?: string | undefined;
@@ -232,7 +232,10 @@ export namespace QueryMessage {
     return db.query.messages.findMany({
       where: and(
         ...conditions.filter((c): c is SQL => c !== undefined),
-        inArray(messages.channelId, getViewableChannelIdsSubquery({ userId: query._userId }))
+        inArray(
+          messages.channelId,
+          getViewableChannelIdsSubquery({ userId: query._userId }),
+        ),
       ),
       with: {
         MessageUrlPreview: true,
