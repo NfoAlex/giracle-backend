@@ -941,6 +941,55 @@ describe("/channel/search", async () => {
       await fixture.cleanup();
     }
   });
+
+  it("正常 :: cursor位置とqueryの大小関係(前・後・NOCASE同値ケース違い)で正しく絞り込める", async () => {
+    const fixture = await createDummyChannels({
+      ids: [
+        "SeekRangeBefore",
+        "SeekRangeMid",
+        "seekrangemid",
+        "SeekRangeMid1",
+        "SeekRangeZAfter",
+      ],
+    });
+    try {
+      // カーソルがqueryより前(lowerBound = query)
+      const resBefore = await FETCH({
+        path: "/channel/search?query=SeekRangeMid&cursorChannelId=SeekRangeBefore",
+        method: "GET",
+      });
+      const jBefore = await resBefore.json();
+      expect(resBefore.ok).toBe(true);
+      expect(jBefore.data.map((c: { id: string }) => c.id)).toEqual([
+        "SeekRangeMid",
+        "seekrangemid",
+        "SeekRangeMid1",
+      ]);
+
+      // カーソルがqueryの上限以降(範囲外のため空配列)
+      const resAfter = await FETCH({
+        path: "/channel/search?query=SeekRangeMid&cursorChannelId=SeekRangeZAfter",
+        method: "GET",
+      });
+      const jAfter = await resAfter.json();
+      expect(resAfter.ok).toBe(true);
+      expect(jAfter.data).toEqual([]);
+
+      // NOCASE同値でBINARYが小さい方をカーソルに指定しても取りこぼさない
+      const resSame = await FETCH({
+        path: "/channel/search?query=seekrangemid&cursorChannelId=SeekRangeMid",
+        method: "GET",
+      });
+      const jSame = await resSame.json();
+      expect(resSame.ok).toBe(true);
+      expect(jSame.data.map((c: { id: string }) => c.id)).toEqual([
+        "seekrangemid",
+        "SeekRangeMid1",
+      ]);
+    } finally {
+      await fixture.cleanup();
+    }
+  });
 });
 
 describe("/channel/invite", async () => {
