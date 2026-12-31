@@ -83,10 +83,6 @@ export const ModelChannel = {
   GetInfoError: {
     channelNotFound: t.Literal("Channel not found"),
   },
-  ListSuccess: t.Object({
-    message: t.Literal("Channel list ready"),
-    data: t.Array(ChannelSchema),
-  }),
   GetHistorySuccess: t.Object({
     message: t.Literal("History fetched"),
     data: t.Object({
