@@ -145,7 +145,6 @@ export namespace QueryChannel {
         getViewableChannelCondition({ userId: query._userId }),
         inArray(channels.id, [...channelIdSet] as string[])
       ));
-    console.log("channel.query :: filterToViewableChannelIds : ", { channelIdsViewable });
 
     return channelIdsViewable.map(cid => cid.id);
   };

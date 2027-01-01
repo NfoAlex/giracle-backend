@@ -15,6 +15,7 @@ import { QueryRoleLink } from "../../queries/roleLink.query";
 import { QueryToken } from "../../queries/token.query";
 import { QueryUser } from "../../queries/user.query";
 import { Util } from "../../Util";
+import { QueryChannel } from "../../queries/channel.query";
 
 //ロールIDとユーザーIDは別物(HOSTロール保持者のユーザーIDは任意)。保持者かどうかはroleLinksで判定する
 const holdsHostRole = async (userId: string) =>
@@ -225,6 +226,22 @@ export namespace ServiceUser {
       username,
       joinedChannel,
     });
+
+    //閲覧できないチャンネルIdを参加情報から削除
+    const channelIds = new Set();
+    for (const u of usersFound) {
+      for (const cj of u.ChannelJoin) {
+        channelIds.add(cj.channelId);
+      }
+    }
+    const channelViewable = await QueryChannel.filterToViewableChannelIds({
+      _userId,
+      channelIds: [...channelIds] as string[]
+    });
+    for (const index in usersFound) {
+      const filtered = usersFound[index].ChannelJoin.filter(cj => channelViewable.includes(cj.channelId));
+      usersFound[index].ChannelJoin = filtered;
+    }
 
     return usersFound;
   };
