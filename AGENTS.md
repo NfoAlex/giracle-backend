@@ -55,7 +55,8 @@ bunx biome check --write . # リント＋フォーマット（CI 相当のチェ
 - ファイル名 `<table>.query.ts`、`export namespace Query<TablePascal> { ... }`（例: [user.query.ts](src/queries/user.query.ts) の `QueryUser`）。
 - 引数は単一の `query` オブジェクト（`QueryUser.getSingle({ userId })`）。`db` は `import { db } from ".."`、操作するテーブルの schema も同ファイルで import する。
 - 単体取得は `getSingle`。列を絞る場合は用途名で分ける（`getSingleWithMinimum` = 存在確認・状態判定用の最小列、`getSingleName`、`getCursorUser`）。
-- **Query 層の関数は同じ Query 層の別関数を参照しない。** 1関数=1テーブル操作に保ち、複数テーブルにまたがる合成は service / Util 層で行う（例: 可視判定は [GetUserViewableChannel.ts](src/Utils/GetUserViewableChannel.ts) がロール取得を担い、`QueryChannel.getViewable` へ材料を渡す）。
+- **Query 層の関数は同じ Query 層の別関数を参照しない。** 1関数=1テーブル操作に保ち、複数テーブルにまたがる合成は service / Util 層で行う。複数 Query から共有する WHERE 述語・サブクエリは [src/consts/query.ts](src/consts/query.ts) に置く（例: チャンネル可視判定の `getViewableChannelCondition` / `getViewableChannelIdsSubquery`。[GetUserViewableChannel.ts](src/Utils/GetUserViewableChannel.ts) は `QueryChannel.getAllViewableButOnlyIds` を呼ぶ薄いラッパー）。
+- **`db.query.*.findMany` で `getViewableChannelCondition` 等のサブクエリ述語を使うときは、`where: (c) => ...` 形式で `channelColumns: c` を渡す。** `db.query.*.findMany` はテーブルに別名（例: `"channels"`）を自動付与するため、直参照の `channels.id` をサブクエリ内に埋め込むと `"Channel"."id"` と不一致になり SQLite エラーになる。ID 取得だけのようにリレーション展開が不要な場合は `db.select` を使えば別名問題が起きない。
 - トランザクション内で使う処理は `fnInTx(tx, query)` 形式（`tx` が第1引数）。ファイル内に `type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];` をローカル定義し、受け取った `tx` だけを操作する（自分では `db.transaction` を張らない）。単一テーブルで完結する複数操作は Query 層内で `db.transaction` を張ってよい（[channelJoinOnDefault.query.ts](src/queries/channelJoinOnDefault.query.ts) の `replaceAll`、[channelViewableRole.query.ts](src/queries/channelViewableRole.query.ts) の `replaceByChannel`）。
 - 複数テーブルにまたがる合成は service / Util 側で `db.transaction` を張り、各テーブルの `*InTx` を呼ぶ形にする（[channel.service.ts](src/components/Channel/channel.service.ts) の `Delete`、[message.service.ts](src/components/Message/message.service.ts) の `Delete`、[role.service.ts](src/components/Role/role.service.ts) の `Delete`）。
 - 行為者が絡む挿入は引数名を `requestSender` にする（`createdUserId` 等へ詰める）。
@@ -109,6 +110,7 @@ server?.publish(
 ## コーディング規約
 
 - リンター/フォーマッターは **Biome**（[biome.json](biome.json)）。ESLint/Prettier は導入しない。
+- 定数は [src/Consts.ts](src/Consts.ts)（`NAME_MAX_LENGTH` 等）と [src/consts/consts.ts](src/consts/consts.ts)（`CONSTANT_VARIABLES`）が併存しているため、検索・追加時は両方確認する。
 - 型は Drizzle の `$inferSelect` / `$inferInsert` を活用する。
 - コメントは日本語。既存コードのコメント密度（処理ブロックごとに短い説明）に合わせる。
 - `biome-ignore` を使う場合は既存同様に理由を書く（例: WS インスタンスの `any`）。

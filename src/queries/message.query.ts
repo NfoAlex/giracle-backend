@@ -12,6 +12,11 @@ import {
 } from "drizzle-orm";
 import { db } from "..";
 import {
+  getViewableChannelCondition,
+  getViewableChannelIdsSubquery,
+} from "../consts/query";
+import {
+  channels,
   messageFileAttached,
   messageReactions,
   messages,
@@ -176,9 +181,9 @@ export namespace QueryMessage {
 
   //メッセージ検索
   export const search = (query: {
+    _userId: string;
     content?: string | undefined;
     channelId?: string | undefined;
-    viewableChannelIds: string[];
     userId?: string | undefined;
     hasUrlPreview?: boolean | undefined;
     hasFileAttachment?: boolean | undefined;
@@ -216,12 +221,26 @@ export namespace QueryMessage {
       }
     };
 
-    //チャンネル条件(指定が無い場合は閲覧可能チャンネルに限定、0件なら結果無し)
+    //チャンネル指定時は対象1件のみO(1)で可視判定し、未指定時は閲覧可能チャンネル集合で絞る
     const channelCondition = query.channelId
-      ? eq(messages.channelId, query.channelId)
-      : query.viewableChannelIds.length > 0
-        ? inArray(messages.channelId, query.viewableChannelIds)
-        : sql`false`;
+      ? and(
+          eq(messages.channelId, query.channelId),
+          exists(
+            db
+              .select({ _: sql`1` })
+              .from(channels)
+              .where(
+                and(
+                  eq(channels.id, query.channelId),
+                  getViewableChannelCondition({ userId: query._userId }),
+                ),
+              ),
+          ),
+        )
+      : inArray(
+          messages.channelId,
+          getViewableChannelIdsSubquery({ userId: query._userId }),
+        );
 
     const conditions: (SQL | undefined)[] = [
       query.content !== undefined

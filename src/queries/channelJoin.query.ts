@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, count, eq, inArray } from "drizzle-orm";
 import { db } from "..";
 import { channelJoins, users } from "../db/schema";
 
@@ -14,6 +14,23 @@ export namespace QueryChannelJoin {
         eq(channelJoins.channelId, query.channelId),
       ),
     });
+  };
+
+  //トランザクション内で参加情報を確認する(並列参加・招待時の競合防止用)
+  export const getJoinInTx = (
+    tx: Tx,
+    query: { channelId: string; userId: string },
+  ) => {
+    return tx
+      .select({ channelId: channelJoins.channelId })
+      .from(channelJoins)
+      .where(
+        and(
+          eq(channelJoins.userId, query.userId),
+          eq(channelJoins.channelId, query.channelId),
+        ),
+      )
+      .get();
   };
 
   //チャンネル情報付きの参加情報(招待時の存在確認用)
@@ -55,6 +72,31 @@ export namespace QueryChannelJoin {
     });
   };
 
+  //指定ユーザーの参加チャンネル数を取得
+  export const getJoinedChannelCountByUser = (query: { userId: string }) => {
+    const joinCount = db
+      .select({ count: count() })
+      .from(channelJoins)
+      .where(eq(channelJoins.userId, query.userId))
+      .get();
+
+    return joinCount?.count ?? 0;
+  };
+
+  //トランザクション内で指定ユーザーの参加チャンネル数を取得する
+  export const getJoinedChannelCountByUserInTx = (
+    tx: Tx,
+    query: { userId: string },
+  ) => {
+    const joinCount = tx
+      .select({ count: count() })
+      .from(channelJoins)
+      .where(eq(channelJoins.userId, query.userId))
+      .get();
+
+    return joinCount?.count ?? 0;
+  };
+
   //指定ユーザー群のうちチャンネルに参加しているもの(メンション通知対象の絞り込み用)
   export const getJoinsByUsersInChannelForMention = (query: {
     userIds: string[];
@@ -82,6 +124,19 @@ export namespace QueryChannelJoin {
       userId: query.userId,
       channelId: query.channelId,
     });
+  };
+
+  //トランザクション内で参加情報を保存する
+  export const insertJoinInTx = (
+    tx: Tx,
+    query: { channelId: string; userId: string },
+  ) => {
+    tx.insert(channelJoins)
+      .values({
+        userId: query.userId,
+        channelId: query.channelId,
+      })
+      .run();
   };
 
   //参加情報をまとめて保存(デフォルト参加チャンネルへの一括参加用)

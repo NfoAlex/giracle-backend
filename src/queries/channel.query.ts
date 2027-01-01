@@ -1,20 +1,10 @@
-import {
-  and,
-  eq,
-  exists,
-  inArray,
-  notExists,
-  notInArray,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { db } from "..";
 import {
-  channelJoins,
-  channels,
-  channelViewableRoles,
-  messageReadTimes,
-} from "../db/schema";
+  getViewableChannelCondition,
+  getViewableChannelIdsSubquery,
+} from "../consts/query";
+import { channels, messageReadTimes } from "../db/schema";
 import { Util } from "../Util";
 
 export namespace QueryChannel {
@@ -77,7 +67,7 @@ export namespace QueryChannel {
 
   export const getCursorChannel = (query: {
     cursorChannelId: string;
-    viewableChannelIds: string[];
+    _userId: string;
   }) => {
     return db
       .select({ name: channels.name })
@@ -85,7 +75,7 @@ export namespace QueryChannel {
       .where(
         and(
           eq(channels.id, query.cursorChannelId),
-          inArray(channels.id, query.viewableChannelIds),
+          getViewableChannelCondition({ userId: query._userId }),
         ),
       )
       .get();
@@ -93,25 +83,70 @@ export namespace QueryChannel {
 
   export const searchViewableChannels = async (query: {
     query: string;
-    viewableChannelIds: string[];
+    _userId: string;
     cursorChannelName?: string | undefined;
   }) => {
-    return await db
-      .select()
-      .from(channels)
-      .where(
+    const hasQuery = query.query !== "";
+    const cursorChannelName = query.cursorChannelName;
+
+    return await db.query.channels.findMany({
+      where: (c) =>
         and(
-          //ワイルドカード(%,_)を無効化してLIKE検索(item 15)
-          sql`${channels.name} LIKE ${`${Util.escapeLikePattern(query.query)}%`} ESCAPE '\\'`,
-          inArray(channels.id, query.viewableChannelIds),
-          //NOCASEで畳むと別名が同値になるため、nameで決定的にタイブレークして取りこぼしを防ぐ
-          query.cursorChannelName !== undefined
-            ? sql`(${channels.name} COLLATE NOCASE, ${channels.name}) > (${query.cursorChannelName}, ${query.cursorChannelName})`
+          // queryとcursor併用時はLIKE自動レンジを抑止し、大きい方の下限から直接インデックスシークさせる
+          hasQuery && cursorChannelName !== undefined
+            ? and(
+                //クエリーとカーソルチャンネル名の大きさ(辞書上の位置)を比較し検索幅を指定している
+                sql`${c.name} COLLATE NOCASE >= CASE WHEN ${query.query} COLLATE NOCASE >= ${cursorChannelName} THEN ${query.query} ELSE ${cursorChannelName} END`,
+                sql`${c.name} COLLATE NOCASE <= (${query.query} || char(0x10ffff))`, //char(0x10ffff) = unicodeの一番後ろの文字列
+                //クエリーによるIndexシークが検索幅を超えないよう`+`を指定
+                sql`+${c.name} LIKE ${`${Util.escapeLikePattern(query.query)}%`} ESCAPE '\\'`,
+              )
+            : hasQuery
+              ? //空文字時はLIKE条件を省略してインデックス順走査にする(ワイルドカードはエスケープ)
+                sql`${c.name} LIKE ${`${Util.escapeLikePattern(query.query)}%`} ESCAPE '\\'`
+              : cursorChannelName !== undefined
+                ? //検索クエリーが無いがカーソル指定があるなら純粋に辞書比較
+                  sql`${c.name} COLLATE NOCASE >= ${cursorChannelName}`
+                : undefined,
+          getViewableChannelCondition({
+            userId: query._userId,
+            channelColumns: c,
+          }),
+          // 同値NOCASE衝突時にname(BINARY)で決定的にタイブレークする
+          cursorChannelName !== undefined
+            ? sql`(${c.name} COLLATE NOCASE, ${c.name}) > (${cursorChannelName}, ${cursorChannelName})`
             : undefined,
         ),
-      )
-      .orderBy(sql`${channels.name} COLLATE NOCASE`, channels.name)
-      .limit(50);
+      with: {
+        ChannelViewableRole: {
+          columns: { roleId: true },
+        },
+      },
+      limit: 50,
+      orderBy: (c, { asc, sql }) => [
+        sql`${c.name} COLLATE NOCASE`,
+        asc(c.name),
+      ],
+    });
+  };
+
+  export const filterToViewableChannelIds = async (query: {
+    _userId: string,
+    channelIds: string[],
+  }) => {
+    const channelIdSet = new Set();
+    for (const id of query.channelIds) {
+      channelIdSet.add(id);
+    }
+
+    const channelIdsViewable = await db.select({ id: channels.id })
+      .from(channels)
+      .where(and(
+        getViewableChannelCondition({ userId: query._userId }),
+        inArray(channels.id, [...channelIdSet] as string[])
+      ));
+
+    return channelIdsViewable.map(cid => cid.id);
   };
 
   //最初のチャンネル(登録通知の送信先フォールバック用)
@@ -123,79 +158,41 @@ export namespace QueryChannel {
     });
   };
 
-  //ユーザーが閲覧できるチャンネル一覧(可視判定の合成。EXISTSサブクエリは検索内部条件のためここに置く)
+  /**
+   * 指定したユーザーIdの閲覧可能チャンネルIdをすべて取得する
+   * @param query userId
+   * @returns
+   */
+  export const getAllViewableButOnlyIds = async (query: { userId: string }) => {
+    return await getViewableChannelIdsSubquery(query).orderBy(asc(channels.id));
+  };
+
+  /**
+   * 指定したユーザーIdの閲覧可能チャンネルを取得する。50件ごと。
+   * @param query userId, cursorChannelId?
+   * @returns
+   */
   export const getViewable = async (query: {
     userId: string;
-    userRoleIds: string[];
-    hasManageServer: boolean;
+    cursorChannelId?: string;
   }) => {
-    const userRoleIds = query.userRoleIds;
-
-    //manageServer権限を持つなら全チャンネルが見れる(CheckChannelVisibilityの判定と揃える)
-    if (query.hasManageServer) return await db.select().from(channels);
-
-    //閲覧ロールが設定されているもので自分のロールがあるなら見れる
-    const hasViewableRoleCondition =
-      userRoleIds.length > 0
-        ? exists(
-            db
-              .select()
-              .from(channelViewableRoles)
-              .where(
-                and(
-                  eq(channelViewableRoles.channelId, channels.id),
-                  inArray(channelViewableRoles.roleId, userRoleIds),
-                ),
-              ),
-          )
-        : sql`false`;
-
-    //チャンネルの閲覧限定ロールが設定されているもので、自分のロールが含まれないものは見れない
-    const noUnviewableRoleCondition =
-      userRoleIds.length > 0
-        ? notExists(
-            db
-              .select()
-              .from(channelViewableRoles)
-              .where(
-                and(
-                  eq(channelViewableRoles.channelId, channels.id),
-                  notInArray(channelViewableRoles.roleId, userRoleIds),
-                ),
-              ),
-          )
-        : notExists(
-            db
-              .select()
-              .from(channelViewableRoles)
-              .where(eq(channelViewableRoles.channelId, channels.id)),
-          );
-
-    const joinedCondition = exists(
-      db
-        .select()
-        .from(channelJoins)
-        .where(
-          and(
-            eq(channelJoins.channelId, channels.id),
-            eq(channelJoins.userId, query.userId),
-          ),
+    return await db.query.channels.findMany({
+      where: (c) =>
+        and(
+          query.cursorChannelId ? gt(c.id, query.cursorChannelId) : undefined,
+          getViewableChannelCondition({
+            userId: query.userId,
+            channelColumns: c,
+          }),
         ),
-    );
-
-    //このユーザーが見れるチャンネルを取得
-    return await db
-      .select()
-      .from(channels)
-      .where(
-        or(
-          //チャンネル作成者は見れる
-          eq(channels.createdUserId, query.userId),
-          hasViewableRoleCondition,
-          noUnviewableRoleCondition,
-          joinedCondition,
-        ),
-      );
+      with: {
+        ChannelViewableRole: {
+          columns: { roleId: true },
+        },
+      },
+      limit: 50,
+      orderBy: asc(channels.id),
+    });
   };
 
   //更新・作成

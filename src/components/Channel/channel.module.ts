@@ -46,7 +46,10 @@ export const channel = new Elysia({ prefix: "/channel" })
       },
       response: {
         200: ModelChannel.JoinSuccess,
-        400: ModelChannel.JoinError.alreadyJoined,
+        400: t.Union([
+          ModelChannel.JoinError.alreadyJoined,
+          ModelChannel.JoinError.channelLimitExceeded,
+        ]),
         404: ModelChannel.JoinError.channelNotFound,
       },
     },
@@ -115,26 +118,6 @@ export const channel = new Elysia({ prefix: "/channel" })
       },
     },
   )
-  .get(
-    "/list",
-    async ({ CheckToken: { _userId } }) => {
-      const ChannelList = await ServiceChannel.List(_userId);
-
-      return {
-        message: "Channel list ready",
-        data: ChannelList,
-      };
-    },
-    {
-      detail: {
-        description: "チャンネル一覧を取得します",
-        tags: ["Channel"],
-      },
-      response: {
-        200: ModelChannel.ListSuccess,
-      },
-    },
-  )
   .post(
     "/get-history/:channelId",
     async ({ params: { channelId }, body, CheckToken: { _userId } }) => {
@@ -194,7 +177,7 @@ export const channel = new Elysia({ prefix: "/channel" })
     },
     {
       query: t.Object({
-        query: t.String({ minLength: 1, maxLength: 100 }),
+        query: t.Optional(t.String({ minLength: 1, maxLength: 100 })),
         cursorChannelId: t.Optional(t.String()),
       }),
       detail: {
@@ -253,7 +236,10 @@ export const channel = new Elysia({ prefix: "/channel" })
       },
       response: {
         200: ModelChannel.InviteSuccess,
-        400: ModelChannel.InviteError.alreadyJoined,
+        400: t.Union([
+          ModelChannel.InviteError.alreadyJoined,
+          ModelChannel.InviteError.channelLimitExceeded,
+        ]),
         403: ModelChannel.InviteError.notJoinedOrChannelNotFound,
         404: ModelChannel.InviteError.userNotFound,
       },

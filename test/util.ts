@@ -1,7 +1,8 @@
 import fs from "node:fs/promises";
 import { $ } from "bun";
-import { eq } from "drizzle-orm";
+import { count, eq, inArray } from "drizzle-orm";
 import { app, reloadServerConfig } from "../src";
+import { CONSTANT_VARIABLES } from "../src/consts/consts";
 import { db } from "../src/db";
 import {
   botManages,
@@ -347,6 +348,94 @@ export function mockFetchFor(
   return () => {
     globalThis.fetch = originalFetch;
     Bun.dns.lookup = originalLookup;
+  };
+}
+
+/**
+ * 指定IDのダミーチャンネルを一括作成する。戻り値の cleanup() で関連参加情報とチャンネルを削除する。
+ */
+export async function createDummyChannels({
+  ids,
+  createdUserId = "SYSTEM",
+}: {
+  ids: string[];
+  createdUserId?: string;
+}) {
+  if (ids.length > 0) {
+    await db.insert(channels).values(
+      ids.map((id) => ({
+        id,
+        name: id,
+        description: "",
+        createdUserId,
+      })),
+    );
+  }
+
+  return {
+    cleanup: async () => {
+      if (ids.length === 0) return;
+      await db.delete(channelJoins).where(inArray(channelJoins.channelId, ids));
+      await db.delete(channels).where(inArray(channels.id, ids));
+    },
+  };
+}
+
+/**
+ * チャンネル参加数上限テスト用に、指定ユーザーが targetCount 件参加済みの状態と
+ * 追加チャンネル・追加参加情報を用意する。戻り値の cleanup() で作成した行を削除する。
+ */
+export async function setupChannelLimitFixture({
+  userId,
+  prefix,
+  targetCount = CONSTANT_VARIABLES.MAX_CHANNEL_JOIN_NUMBER - 1,
+  extraChannelIds = [],
+  extraJoins = [],
+  createdUserId = "TESTUSER",
+}: {
+  userId: string;
+  prefix: string;
+  targetCount?: number;
+  extraChannelIds?: string[];
+  extraJoins?: { userId: string; channelId: string }[];
+  createdUserId?: string;
+}) {
+  const currentCount =
+    db
+      .select({ count: count() })
+      .from(channelJoins)
+      .where(eq(channelJoins.userId, userId))
+      .get()?.count ?? 0;
+  const neededCount = targetCount - currentCount;
+  if (neededCount < 0) {
+    throw new Error(
+      `user ${userId} already joined ${currentCount} channels (target: ${targetCount})`,
+    );
+  }
+
+  const dummyChannelIds = Array.from(
+    { length: neededCount },
+    (_, i) => `${prefix}_${i}`,
+  );
+  const allChannelIds = [...dummyChannelIds, ...extraChannelIds];
+
+  const { cleanup } = await createDummyChannels({
+    ids: allChannelIds,
+    createdUserId,
+  });
+
+  const joins = [
+    ...dummyChannelIds.map((channelId) => ({ userId, channelId })),
+    ...extraJoins,
+  ];
+  if (joins.length > 0) {
+    await db.insert(channelJoins).values(joins);
+  }
+
+  return {
+    dummyChannelIds,
+    allChannelIds,
+    cleanup,
   };
 }
 

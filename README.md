@@ -148,19 +148,18 @@ giracle-backend/
 
 ### Channel モジュール (`/channel`)
 
-| メソッド | パス                              | 認証 | 権限            | 概要                                                                                                 |
-| -------- | --------------------------------- | ---- | --------------- | ---------------------------------------------------------------------------------------------------- |
-| POST     | `/channel/join`                   | ✅   | -               | チャンネル参加（WS通知: `channel::Join`）                                                            |
-| POST     | `/channel/leave`                  | ✅   | -               | チャンネル退出（WS通知: `channel::Left`）                                                            |
-| GET      | `/channel/get-info/:channelId`    | ✅   | -               | チャンネル情報取得                                                                                   |
-| GET      | `/channel/list`                   | ✅   | -               | チャンネル一覧取得                                                                                   |
-| POST     | `/channel/get-history/:channelId` | ✅   | -               | メッセージ履歴取得（ページネーション対応）                                                           |
-| GET      | `/channel/search`                 | ✅   | -               | チャンネル検索（`query` は大小を区別しない前方一致。`cursorChannelId` で継続取得。名前順で最大50件） |
-| POST     | `/channel/invite`                 | ✅   | `manageChannel` | ユーザーをチャンネルへ招待（WS通知: `channel::Join`）                                                |
-| POST     | `/channel/kick`                   | ✅   | `manageChannel` | ユーザーをチャンネルからキック（WS通知: `channel::Left`）                                            |
-| POST     | `/channel/update`                 | ✅   | `manageChannel` | チャンネル情報更新（WS通知: `channel::UpdateChannel`）                                               |
-| PUT      | `/channel/create`                 | ✅   | `manageChannel` | チャンネル作成                                                                                       |
-| DELETE   | `/channel/delete`                 | ✅   | `manageChannel` | チャンネル削除                                                                                       |
+| メソッド | パス                              | 認証 | 権限            | 概要                                                                                                       |
+| -------- | --------------------------------- | ---- | --------------- | ---------------------------------------------------------------------------------------------------------- |
+| POST     | `/channel/join`                   | ✅   | -               | チャンネル参加（参加上限1000件、WS通知: `channel::Join`）                                                  |
+| POST     | `/channel/leave`                  | ✅   | -               | チャンネル退出（WS通知: `channel::Left`）                                                                  |
+| GET      | `/channel/get-info/:channelId`    | ✅   | -               | チャンネル情報取得                                                                                         |
+| POST     | `/channel/get-history/:channelId` | ✅   | -               | メッセージ履歴取得（ページネーション対応）                                                                 |
+| GET      | `/channel/search`                 | ✅   | -               | チャンネル検索（`query` 任意・大小を区別しない前方一致。`cursorChannelId` で継続取得。名前順で最大50件） |
+| POST     | `/channel/invite`                 | ✅   | `manageChannel` | ユーザーをチャンネルへ招待（対象ユーザーの参加上限1000件、WS通知: `channel::Join`）                        |
+| POST     | `/channel/kick`                   | ✅   | `manageChannel` | ユーザーをチャンネルからキック（WS通知: `channel::Left`）                                                  |
+| POST     | `/channel/update`                 | ✅   | `manageChannel` | チャンネル情報更新（WS通知: `channel::UpdateChannel`）                                                     |
+| PUT      | `/channel/create`                 | ✅   | `manageChannel` | チャンネル作成                                                                                             |
+| DELETE   | `/channel/delete`                 | ✅   | `manageChannel` | チャンネル削除                                                                                             |
 
 ---
 
@@ -382,7 +381,7 @@ Bot 用 WebSocket。認証は `Authorization` ヘッダの `tokenCode`（Cookie 
 | `CalculateRoleLevel.ts`     | `calculateRoleLevel`     | ロールレベル計算                                                                                   |
 | `CheckChannelVisibility.ts` | `checkChannelVisibility` | チャンネル閲覧権限チェック                                                                         |
 | `CompareRoleLevelToRole.ts` | `compareRoleLevelToRole` | ロールレベル比較                                                                                   |
-| `GetUserViewableChannel.ts` | `getUserViewableChannel` | ユーザーが閲覧可能なチャンネル一覧取得                                                             |
+| `GetUserViewableChannel.ts` | `getUserViewableChannel` | ユーザーが閲覧可能なチャンネルID一覧取得                                                           |
 | `getUsersRoleLevel.ts`      | `getUsersRoleLevel`      | ユーザーのロールレベル取得                                                                         |
 
 新しい Utils ファイルを追加した場合は `src/Util.ts` に import と namespace export を追記する。

@@ -1,24 +1,17 @@
 import { t } from "elysia";
+import { CONSTANT_VARIABLES } from "../../consts/consts";
 
 const ChannelSchema = t.Object({
   id: t.String(),
-  name: t.String(),
-  description: t.String(),
-  isArchived: t.Boolean(),
-  createdUserId: t.String(),
-});
-
-const ChannelWithViewableRoleSchema = t.Object({
-  id: t.String(),
-  name: t.String(),
-  description: t.String(),
-  isArchived: t.Boolean(),
-  createdUserId: t.String(),
   ChannelViewableRole: t.Array(
     t.Object({
       roleId: t.String(),
     }),
   ),
+  name: t.String(),
+  description: t.String(),
+  isArchived: t.Boolean(),
+  createdUserId: t.String(),
 });
 
 const MessageUrlPreviewSchema = t.Object({
@@ -76,6 +69,9 @@ export const ModelChannel = {
   JoinError: {
     alreadyJoined: t.Literal("Already joined"),
     channelNotFound: t.Literal("Channel not found"),
+    channelLimitExceeded: t.Literal(
+      `You cannot join more than ${CONSTANT_VARIABLES.MAX_CHANNEL_JOIN_NUMBER} channels.`,
+    ),
   },
   LeaveSuccess: t.Object({
     message: t.Literal("Channel left"),
@@ -85,15 +81,11 @@ export const ModelChannel = {
   },
   GetInfoSuccess: t.Object({
     message: t.Literal("Channel info ready"),
-    data: ChannelWithViewableRoleSchema,
+    data: ChannelSchema,
   }),
   GetInfoError: {
     channelNotFound: t.Literal("Channel not found"),
   },
-  ListSuccess: t.Object({
-    message: t.Literal("Channel list ready"),
-    data: t.Array(ChannelSchema),
-  }),
   GetHistorySuccess: t.Object({
     message: t.Literal("History fetched"),
     data: t.Object({
@@ -130,6 +122,9 @@ export const ModelChannel = {
     ),
     userNotFound: t.Literal("User not found"),
     alreadyJoined: t.Literal("Already joined"),
+    channelLimitExceeded: t.Literal(
+      `You cannot let this user to join more than ${CONSTANT_VARIABLES.MAX_CHANNEL_JOIN_NUMBER} channels.`,
+    ),
   },
   KickSuccess: t.Object({
     message: t.Literal("User kicked"),
@@ -140,7 +135,7 @@ export const ModelChannel = {
   },
   UpdateSuccess: t.Object({
     message: t.Literal("Channel updated"),
-    data: ChannelWithViewableRoleSchema,
+    data: ChannelSchema,
   }),
   UpdateError: {
     channelNotFound: t.Literal("Channel not found"),

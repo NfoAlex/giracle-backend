@@ -1,6 +1,7 @@
-import { and, asc, eq, gt, inArray, not, or, sql } from "drizzle-orm";
+import { and, asc, eq, exists, gt, inArray, not, or, sql } from "drizzle-orm";
 import { db } from "..";
-import { channelJoins, roleLinks, users } from "../db/schema";
+import { getViewableChannelCondition } from "../consts/query";
+import { channelJoins, channels, roleLinks, users } from "../db/schema";
 import { Util } from "../Util";
 
 export namespace QueryUser {
@@ -137,7 +138,7 @@ export namespace QueryUser {
   //閲覧可能チャンネルの参加情報とロール付き取得(ユーザー情報表示用)
   export const getSingleWithChannelsAndRoles = (query: {
     userId: string;
-    viewableChannelIds: string[];
+    _userId: string;
   }) => {
     return db.query.users.findFirst({
       where: eq(users.id, query.userId),
@@ -146,7 +147,18 @@ export namespace QueryUser {
           columns: {
             channelId: true,
           },
-          where: inArray(channelJoins.channelId, query.viewableChannelIds),
+          where: (cj) =>
+            exists(
+              db
+                .select({ _: sql`1` })
+                .from(channels)
+                .where(
+                  and(
+                    eq(channels.id, cj.channelId),
+                    getViewableChannelCondition({ userId: query._userId }),
+                  ),
+                ),
+            ),
         },
         RoleLink: {
           columns: {
@@ -159,7 +171,7 @@ export namespace QueryUser {
 
   //ユーザー一覧(カーソルページネーションと名前・参加チャンネル絞り込み付き)
   export const getList = async (query: {
-    viewableChannelIds: string[];
+    _userId: string;
     length: number;
     cursorUser?: { createdAt: Date; id: string } | undefined;
     username?: string | undefined;
@@ -167,6 +179,7 @@ export namespace QueryUser {
   }) => {
     //検索条件を組み立て
     const conditions = [];
+
     if (query.username !== undefined) {
       //ワイルドカード(%,_)を無効化してLIKE検索(前方一致)
       const escapedQuery = Util.escapeLikePattern(query.username);
@@ -174,6 +187,7 @@ export namespace QueryUser {
         sql`${users.name} LIKE ${`${escapedQuery}%`} ESCAPE '\\'`,
       );
     }
+
     if (query.joinedChannel !== undefined) {
       //指定チャンネルへ参加しているユーザーIdをサブクエリで絞る(空文字ならいずれかのチャンネルへ参加しているユーザー)
       conditions.push(
@@ -216,7 +230,6 @@ export namespace QueryUser {
           columns: {
             channelId: true,
           },
-          where: inArray(channelJoins.channelId, query.viewableChannelIds),
         },
         RoleLink: {
           columns: {

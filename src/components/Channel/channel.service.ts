@@ -2,6 +2,7 @@ import { rm } from "node:fs/promises";
 import { status } from "elysia";
 import { imageSize } from "image-size";
 import { db } from "../..";
+import { CONSTANT_VARIABLES } from "../../consts/consts";
 import type { Message } from "../../db/schema";
 import { QueryChannel } from "../../queries/channel.query";
 import { QueryChannelJoin } from "../../queries/channelJoin.query";
@@ -15,6 +16,13 @@ import { QueryUser } from "../../queries/user.query";
 import { Util } from "../../Util";
 
 export namespace ServiceChannel {
+  //SQLiteの外部キー制約違反かどうか判定する
+  const isForeignKeyError = (e: unknown): boolean =>
+    e !== null &&
+    typeof e === "object" &&
+    "code" in e &&
+    e.code === "SQLITE_CONSTRAINT_FOREIGNKEY";
+
   export const Join = async (channelId: string, _userId: string) => {
     //チャンネル参加データが存在するか確認
     const channelJoined = await QueryChannelJoin.getJoin({
@@ -37,7 +45,38 @@ export namespace ServiceChannel {
       throw status(404, "Channel not found");
     }
 
-    await QueryChannelJoin.insertJoin({ channelId, userId: _userId });
+    //上限件数を超えるのは無理(既参加の再確認・件数確認・挿入をアトミックに実行)
+    try {
+      db.transaction((tx) => {
+        const alreadyJoined = QueryChannelJoin.getJoinInTx(tx, {
+          channelId,
+          userId: _userId,
+        });
+        if (alreadyJoined !== undefined) {
+          throw status(400, "Already joined");
+        }
+
+        const joinCount = QueryChannelJoin.getJoinedChannelCountByUserInTx(tx, {
+          userId: _userId,
+        });
+        if (joinCount >= CONSTANT_VARIABLES.MAX_CHANNEL_JOIN_NUMBER) {
+          throw status(
+            400,
+            "You cannot join more than " +
+              CONSTANT_VARIABLES.MAX_CHANNEL_JOIN_NUMBER +
+              " channels.",
+          );
+        }
+
+        QueryChannelJoin.insertJoinInTx(tx, { channelId, userId: _userId });
+      });
+    } catch (e) {
+      //事前確認〜トランザクション間でチャンネルが削除された場合は404へ変換
+      if (isForeignKeyError(e)) {
+        throw status(404, "Channel not found");
+      }
+      throw e;
+    }
 
     return;
   };
@@ -76,11 +115,6 @@ export namespace ServiceChannel {
     }
 
     return channelData;
-  };
-
-  export const List = async (_userId: string) => {
-    //閲覧できるチャンネルを取得(可視判定はGetUserViewableChannelに集約)
-    return await Util.getUserViewableChannel(_userId);
   };
 
   export const GetHistory = async (
@@ -260,22 +294,15 @@ export namespace ServiceChannel {
   };
 
   export const Search = async (
-    query: string,
+    query: string = "",
     _userId: string,
     cursorChannelId?: string,
   ) => {
-    //閲覧できるチャンネルをId配列で取得
-    const channelViewable = await Util.getUserViewableChannel(_userId);
-    const channelIdsViewable = channelViewable.map((c) => c.id);
-
-    //見えるチャンネルが無ければ検索結果も空
-    if (channelIdsViewable.length === 0) return [];
-
     let cursorChannelName: string | undefined;
     if (cursorChannelId !== undefined) {
       const cursorChannel = await QueryChannel.getCursorChannel({
         cursorChannelId,
-        viewableChannelIds: channelIdsViewable,
+        _userId,
       });
       if (cursorChannel === undefined)
         throw status(400, "Cursor channel does not exist");
@@ -285,7 +312,7 @@ export namespace ServiceChannel {
     //チャンネル検索(大小を区別しない前方一致)
     return await QueryChannel.searchViewableChannels({
       query,
-      viewableChannelIds: channelIdsViewable,
+      _userId,
       cursorChannelName,
     });
   };
@@ -319,8 +346,44 @@ export namespace ServiceChannel {
       throw status(400, "Already joined");
     }
 
-    //チャンネル参加させる
-    await QueryChannelJoin.insertJoin({ channelId, userId: targetUserId });
+    //上限件数を超えるのは無理(既参加の再確認・件数確認・挿入をアトミックに実行)
+    try {
+      db.transaction((tx) => {
+        const alreadyJoined = QueryChannelJoin.getJoinInTx(tx, {
+          channelId,
+          userId: targetUserId,
+        });
+        if (alreadyJoined !== undefined) {
+          throw status(400, "Already joined");
+        }
+
+        const joinCount = QueryChannelJoin.getJoinedChannelCountByUserInTx(tx, {
+          userId: targetUserId,
+        });
+        if (joinCount >= CONSTANT_VARIABLES.MAX_CHANNEL_JOIN_NUMBER) {
+          throw status(
+            400,
+            "You cannot let this user to join more than " +
+              CONSTANT_VARIABLES.MAX_CHANNEL_JOIN_NUMBER +
+              " channels.",
+          );
+        }
+
+        QueryChannelJoin.insertJoinInTx(tx, {
+          channelId,
+          userId: targetUserId,
+        });
+      });
+    } catch (e) {
+      //事前確認〜トランザクション間でチャンネル等が削除された場合は403へ変換
+      if (isForeignKeyError(e)) {
+        throw status(
+          403,
+          "You are not joined this channel or channel not found",
+        );
+      }
+      throw e;
+    }
 
     return;
   };

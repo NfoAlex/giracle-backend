@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "bun:test";
 import { and, eq, inArray } from "drizzle-orm";
 import { db, NAME_MAX_LENGTH } from "../src";
+import { CONSTANT_VARIABLES } from "../src/consts/consts";
 import {
   channels,
   channelViewableRoles,
@@ -11,7 +12,12 @@ import {
   messages,
   roleLinks,
 } from "../src/db/schema";
-import { FETCH, INIT } from "./util";
+import {
+  createDummyChannels,
+  FETCH,
+  INIT,
+  setupChannelLimitFixture,
+} from "./util";
 
 beforeAll(async () => {
   await INIT();
@@ -81,6 +87,69 @@ describe("/channel/join", async () => {
     expect(res.ok).toBe(false);
     expect(res.status).toBe(404);
     expect(t).toBe("Channel not found");
+  });
+
+  it("参加チャンネル数の上限境界・他ユーザー非合算・エラー優先順位を検証", async () => {
+    const targetLimitId = "LIMIT_TEST_TARGET_LIMIT";
+    const targetChannelId = "LIMIT_TEST_TARGET_CHANNEL";
+    const fixture = await setupChannelLimitFixture({
+      userId: "TESTUSER",
+      prefix: "LIMIT_DUMMY_CHANNEL",
+      extraChannelIds: [targetLimitId, targetChannelId],
+    });
+
+    try {
+      // 上限-1件参加状態 -> 上限件目は参加成功
+      const resAtLimit = await FETCH({
+        path: "/channel/join",
+        method: "POST",
+        body: { channelId: targetLimitId },
+      });
+      expect(resAtLimit.ok).toBe(true);
+      expect(resAtLimit.status).toBe(200);
+
+      // 上限件参加状態 -> 上限+1件目はエラー
+      const resOverLimit = await FETCH({
+        path: "/channel/join",
+        method: "POST",
+        body: { channelId: targetChannelId },
+      });
+      expect(resOverLimit.ok).toBe(false);
+      expect(resOverLimit.status).toBe(400);
+      expect(await resOverLimit.text()).toBe(
+        `You cannot join more than ${CONSTANT_VARIABLES.MAX_CHANNEL_JOIN_NUMBER} channels.`,
+      );
+
+      // 他ユーザーの参加件数は合算されない
+      const resOtherUser = await FETCH({
+        path: "/channel/join",
+        method: "POST",
+        body: { channelId: targetChannelId },
+        useSecondaryUser: true,
+      });
+      expect(resOtherUser.ok).toBe(true);
+      expect(resOtherUser.status).toBe(200);
+
+      // 上限到達状態でも既参加エラー(Already joined)が優先される
+      const resAlready = await FETCH({
+        path: "/channel/join",
+        method: "POST",
+        body: { channelId: "TESTCHANNEL1" },
+      });
+      expect(resAlready.status).toBe(400);
+      expect(await resAlready.text()).toBe("Already joined");
+
+      // 上限到達状態でも存在しないチャンネルは404が優先される
+      const resNotFound = await FETCH({
+        path: "/channel/join",
+        method: "POST",
+        body: { channelId: "LIMIT_NON_EXISTENT_CHANNEL" },
+      });
+      expect(resNotFound.status).toBe(404);
+      expect(await resNotFound.text()).toBe("Channel not found");
+    } finally {
+      await fixture.cleanup();
+    }
   });
 });
 
@@ -174,54 +243,6 @@ describe("/channel/get-info/:channelId", async () => {
     expect(res.ok).toBe(false);
     expect(res.status).toBe(404);
     expect(t).toBe("Channel not found");
-  });
-});
-
-describe("/channel/list", async () => {
-  it("正常", async () => {
-    const res = await FETCH({
-      path: "/channel/list",
-      method: "GET",
-    });
-    const j = await res.json();
-    expect(res.ok).toBe(true);
-    expect(j.data.length).toBe(3);
-    const channelOne = j.data.find(
-      (channel: { id: string }) => channel.id === "TESTCHANNEL1",
-    );
-    const channelTwo = j.data.find(
-      (channel: { id: string }) => channel.id === "TESTCHANNEL2",
-    );
-    const channelThree = j.data.find(
-      (channel: { id: string }) => channel.id === "TESTCHANNEL3",
-    );
-    expect(channelOne?.id).toBe("TESTCHANNEL1");
-    expect(channelOne?.name).toBe("General");
-    expect(channelTwo?.id).toBe("TESTCHANNEL2");
-    expect(channelTwo?.name).toBe("Random");
-    expect(channelThree?.id).toBe("TESTCHANNEL3");
-    expect(channelThree?.name).toBe("Private Channel");
-  });
-
-  it("正常 :: プライベートチャンネルが非表示になっていることを確認", async () => {
-    const res = await FETCH({
-      path: "/channel/list",
-      method: "GET",
-      useSecondaryUser: true,
-    });
-    const j = await res.json();
-    expect(res.ok).toBe(true);
-    expect(j.data.length).toBe(2);
-    const channelOne = j.data.find(
-      (channel: { id: string }) => channel.id === "TESTCHANNEL1",
-    );
-    const channelTwo = j.data.find(
-      (channel: { id: string }) => channel.id === "TESTCHANNEL2",
-    );
-    expect(channelOne?.id).toBe("TESTCHANNEL1");
-    expect(channelOne?.name).toBe("General");
-    expect(channelTwo?.id).toBe("TESTCHANNEL2");
-    expect(channelTwo?.name).toBe("Random");
   });
 });
 
@@ -471,6 +492,7 @@ describe("/channel/search", async () => {
     expect(res.ok).toBe(true);
     expect(j.data.length).toBe(1);
     expect(j.data[0].id).toBe("TESTCHANNEL1");
+    expect(j.data[0].ChannelViewableRole).toEqual([]);
   });
 
   it("クエリー無し", async () => {
@@ -478,7 +500,11 @@ describe("/channel/search", async () => {
       path: "/channel/search",
       method: "GET",
     });
-    expect(res.ok).toBe(false);
+    const j = await res.json();
+    expect(res.ok).toBe(true);
+    expect(j.data.length).toBe(3);
+    expect(j.data[0].id).toBe("TESTCHANNEL1");
+    expect(j.data[0].ChannelViewableRole).toEqual([]);
   });
 
   it("クエリー空文字", async () => {
@@ -760,6 +786,9 @@ describe("/channel/search", async () => {
       expect(j.data.map((c: { id: string }) => c.id)).toEqual([
         "TESTCHANNEL_CREATOR",
       ]);
+      expect(j.data[0].ChannelViewableRole).toEqual([
+        { roleId: "ChannelPrivateViewer" },
+      ]);
       //同じチャンネルがget-infoでも取得できる(以前は404で不一致だった)
       const info = await FETCH({
         path: "/channel/get-info/TESTCHANNEL_CREATOR",
@@ -767,23 +796,13 @@ describe("/channel/search", async () => {
         useSecondaryUser: true,
       });
       expect(info.status).toBe(200);
-
-      const list = await FETCH({
-        path: "/channel/list",
-        method: "GET",
-        useSecondaryUser: true,
-      });
-      const jList = await list.json();
-      expect(jList.data.map((c: { id: string }) => c.id)).toContain(
-        "TESTCHANNEL_CREATOR",
-      );
     } finally {
       await db.delete(channels).where(eq(channels.id, "TESTCHANNEL_CREATOR"));
     }
   });
 
   it("正常 :: サーバー管理者は閲覧制限チャンネルも検索できる", async () => {
-    //TESTUSERへ一時的にHOST(manageServer)を付与し、List/Searchの可視集合が管理権限で広がることを確認する
+    //TESTUSERへ一時的にHOST(manageServer)を付与し、Searchの可視集合が管理権限で広がることを確認する
     await db.insert(roleLinks).values({ userId: "TESTUSER", roleId: "HOST" });
     try {
       const res = await FETCH({
@@ -792,19 +811,184 @@ describe("/channel/search", async () => {
       });
       const j = await res.json();
       expect(res.ok).toBe(true);
-      expect(j.data.map((c: { id: string }) => c.id)).toContain("TESTCHANNEL4");
-
-      const list = await FETCH({ path: "/channel/list", method: "GET" });
-      const jList = await list.json();
-      expect(jList.data.map((c: { id: string }) => c.id)).toContain(
-        "TESTCHANNEL4",
-      );
+      const ch4 = j.data.find((c: { id: string }) => c.id === "TESTCHANNEL4");
+      expect(ch4).toBeDefined();
+      expect(ch4.ChannelViewableRole).toEqual([{ roleId: "CompletePrivate" }]);
     } finally {
       await db
         .delete(roleLinks)
         .where(
           and(eq(roleLinks.userId, "TESTUSER"), eq(roleLinks.roleId, "HOST")),
         );
+    }
+  });
+
+  it("正常 :: 複数閲覧ロール設定時の検索で通常ユーザー・管理者双方とも重複なく全件返る", async () => {
+    await db.insert(channels).values({
+      id: "TESTCHANNEL_MULTI_ROLE_SEARCH",
+      name: "MultiRole Search Room",
+      description: "Multiple viewable roles",
+      createdUserId: "SYSTEM",
+    });
+    await db.insert(channelViewableRoles).values([
+      {
+        channelId: "TESTCHANNEL_MULTI_ROLE_SEARCH",
+        roleId: "ChannelPrivateViewer",
+      },
+      { channelId: "TESTCHANNEL_MULTI_ROLE_SEARCH", roleId: "ChannelManage" },
+    ]);
+
+    try {
+      const resNormal = await FETCH({
+        path: "/channel/search?query=MultiRole",
+        method: "GET",
+      });
+      const jNormal = await resNormal.json();
+      expect(resNormal.ok).toBe(true);
+      expect(jNormal.data.length).toBe(1);
+      expect(
+        jNormal.data[0].ChannelViewableRole.map(
+          (r: { roleId: string }) => r.roleId,
+        ).sort(),
+      ).toEqual(["ChannelManage", "ChannelPrivateViewer"]);
+
+      const resAdmin = await FETCH({
+        path: "/channel/search?query=MultiRole",
+        method: "GET",
+        useAdminUser: true,
+      });
+      const jAdmin = await resAdmin.json();
+      expect(resAdmin.ok).toBe(true);
+      expect(jAdmin.data.length).toBe(1);
+      expect(
+        jAdmin.data[0].ChannelViewableRole.map(
+          (r: { roleId: string }) => r.roleId,
+        ).sort(),
+      ).toEqual(["ChannelManage", "ChannelPrivateViewer"]);
+    } finally {
+      await db
+        .delete(channelViewableRoles)
+        .where(
+          eq(channelViewableRoles.channelId, "TESTCHANNEL_MULTI_ROLE_SEARCH"),
+        );
+      await db
+        .delete(channels)
+        .where(eq(channels.id, "TESTCHANNEL_MULTI_ROLE_SEARCH"));
+    }
+  });
+
+  it("正常 :: ロール保持した通常ユーザーでの検索結果にChannelViewableRoleが含まれる", async () => {
+    await db
+      .insert(roleLinks)
+      .values({ userId: "TESTUSER2", roleId: "ChannelPrivateViewer" });
+    try {
+      const res = await FETCH({
+        path: "/channel/search?query=Private",
+        method: "GET",
+        useSecondaryUser: true,
+      });
+      const j = await res.json();
+      expect(res.ok).toBe(true);
+      const ch3 = j.data.find((c: { id: string }) => c.id === "TESTCHANNEL3");
+      expect(ch3).toBeDefined();
+      expect(ch3.ChannelViewableRole).toEqual([
+        { roleId: "ChannelPrivateViewer" },
+      ]);
+    } finally {
+      await db
+        .delete(roleLinks)
+        .where(
+          and(
+            eq(roleLinks.userId, "TESTUSER2"),
+            eq(roleLinks.roleId, "ChannelPrivateViewer"),
+          ),
+        );
+    }
+  });
+
+  it("正常 :: 閲覧可能チャンネルが50件を超えても検索とカーソル解決ができる", async () => {
+    const fillerIds = Array.from(
+      { length: 54 },
+      (_, i) => `OVER50_CH_${String(i + 1).padStart(3, "0")}`,
+    );
+    const cursorId = "ZZZ_OVER50_CURSOR";
+    const targetId = "ZZZ_OVER50_TARGET";
+    const allIds = [...fillerIds, cursorId, targetId];
+
+    const fixture = await createDummyChannels({ ids: allIds });
+
+    try {
+      const resAll = await FETCH({
+        path: "/channel/search?query=ZZZ_OVER50",
+        method: "GET",
+        useSecondaryUser: true,
+      });
+      const jAll = await resAll.json();
+      expect(resAll.ok).toBe(true);
+      expect(jAll.data.map((c: { id: string }) => c.id)).toEqual([
+        cursorId,
+        targetId,
+      ]);
+
+      const resCursor = await FETCH({
+        path: `/channel/search?query=ZZZ_OVER50&cursorChannelId=${cursorId}`,
+        method: "GET",
+        useSecondaryUser: true,
+      });
+      const jCursor = await resCursor.json();
+      expect(resCursor.ok).toBe(true);
+      expect(jCursor.data.map((c: { id: string }) => c.id)).toEqual([targetId]);
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  it("正常 :: cursor位置とqueryの大小関係(前・後・NOCASE同値ケース違い)で正しく絞り込める", async () => {
+    const fixture = await createDummyChannels({
+      ids: [
+        "SeekRangeBefore",
+        "SeekRangeMid",
+        "seekrangemid",
+        "SeekRangeMid1",
+        "SeekRangeZAfter",
+      ],
+    });
+    try {
+      // カーソルがqueryより前(lowerBound = query)
+      const resBefore = await FETCH({
+        path: "/channel/search?query=SeekRangeMid&cursorChannelId=SeekRangeBefore",
+        method: "GET",
+      });
+      const jBefore = await resBefore.json();
+      expect(resBefore.ok).toBe(true);
+      expect(jBefore.data.map((c: { id: string }) => c.id)).toEqual([
+        "SeekRangeMid",
+        "seekrangemid",
+        "SeekRangeMid1",
+      ]);
+
+      // カーソルがqueryの上限以降(範囲外のため空配列)
+      const resAfter = await FETCH({
+        path: "/channel/search?query=SeekRangeMid&cursorChannelId=SeekRangeZAfter",
+        method: "GET",
+      });
+      const jAfter = await resAfter.json();
+      expect(resAfter.ok).toBe(true);
+      expect(jAfter.data).toEqual([]);
+
+      // NOCASE同値でBINARYが小さい方をカーソルに指定しても取りこぼさない
+      const resSame = await FETCH({
+        path: "/channel/search?query=seekrangemid&cursorChannelId=SeekRangeMid",
+        method: "GET",
+      });
+      const jSame = await resSame.json();
+      expect(resSame.ok).toBe(true);
+      expect(jSame.data.map((c: { id: string }) => c.id)).toEqual([
+        "seekrangemid",
+        "SeekRangeMid1",
+      ]);
+    } finally {
+      await fixture.cleanup();
     }
   });
 });
@@ -898,6 +1082,63 @@ describe("/channel/invite", async () => {
     expect(t).toBe("Role level not enough");
     expect(res.ok).toBe(false);
     expect(res.status).toBe(401);
+  });
+
+  it("招待対象ユーザーの参加チャンネル数上限境界・エラー優先順位を検証", async () => {
+    const targetLimitId = "INVITE_LIMIT_TARGET_LIMIT";
+    const targetOverLimitId = "INVITE_LIMIT_TARGET_OVER_LIMIT";
+    const fixture = await setupChannelLimitFixture({
+      userId: "TESTUSER2",
+      prefix: "INVITE_LIMIT_DUMMY",
+      extraChannelIds: [targetLimitId, targetOverLimitId],
+      extraJoins: [
+        { userId: "TESTUSER", channelId: targetLimitId },
+        { userId: "TESTUSER", channelId: targetOverLimitId },
+      ],
+    });
+
+    try {
+      // 上限-1件参加状態 -> 上限件目は招待成功(招待者の参加件数は合算されない)
+      const resAtLimit = await FETCH({
+        path: "/channel/invite",
+        method: "POST",
+        body: { userId: "TESTUSER2", channelId: targetLimitId },
+      });
+      expect(resAtLimit.ok).toBe(true);
+      expect(resAtLimit.status).toBe(200);
+
+      // 上限件参加状態 -> 上限+1件目はエラー
+      const resOverLimit = await FETCH({
+        path: "/channel/invite",
+        method: "POST",
+        body: { userId: "TESTUSER2", channelId: targetOverLimitId },
+      });
+      expect(resOverLimit.ok).toBe(false);
+      expect(resOverLimit.status).toBe(400);
+      expect(await resOverLimit.text()).toBe(
+        `You cannot let this user to join more than ${CONSTANT_VARIABLES.MAX_CHANNEL_JOIN_NUMBER} channels.`,
+      );
+
+      // 上限到達状態でも既参加エラー(Already joined)が優先される
+      const resAlready = await FETCH({
+        path: "/channel/invite",
+        method: "POST",
+        body: { userId: "TESTUSER2", channelId: "TESTCHANNEL1" },
+      });
+      expect(resAlready.status).toBe(400);
+      expect(await resAlready.text()).toBe("Already joined");
+
+      // 上限到達状態でも存在しないユーザーは404が優先される
+      const resNotFound = await FETCH({
+        path: "/channel/invite",
+        method: "POST",
+        body: { userId: "INVITE_LIMIT_NO_USER", channelId: targetOverLimitId },
+      });
+      expect(resNotFound.status).toBe(404);
+      expect(await resNotFound.text()).toBe("User not found");
+    } finally {
+      await fixture.cleanup();
+    }
   });
 });
 
