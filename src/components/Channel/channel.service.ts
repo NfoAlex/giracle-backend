@@ -16,6 +16,13 @@ import { QueryUser } from "../../queries/user.query";
 import { Util } from "../../Util";
 
 export namespace ServiceChannel {
+  //SQLiteの外部キー制約違反かどうか判定する
+  const isForeignKeyError = (e: unknown): boolean =>
+    e !== null &&
+    typeof e === "object" &&
+    "code" in e &&
+    e.code === "SQLITE_CONSTRAINT_FOREIGNKEY";
+
   export const Join = async (channelId: string, _userId: string) => {
     //チャンネル参加データが存在するか確認
     const channelJoined = await QueryChannelJoin.getJoin({
@@ -39,29 +46,37 @@ export namespace ServiceChannel {
     }
 
     //上限件数を超えるのは無理(既参加の再確認・件数確認・挿入をアトミックに実行)
-    db.transaction((tx) => {
-      const alreadyJoined = QueryChannelJoin.getJoinInTx(tx, {
-        channelId,
-        userId: _userId,
-      });
-      if (alreadyJoined !== undefined) {
-        throw status(400, "Already joined");
-      }
+    try {
+      db.transaction((tx) => {
+        const alreadyJoined = QueryChannelJoin.getJoinInTx(tx, {
+          channelId,
+          userId: _userId,
+        });
+        if (alreadyJoined !== undefined) {
+          throw status(400, "Already joined");
+        }
 
-      const joinCount = QueryChannelJoin.getJoinedChannelCountByUserInTx(tx, {
-        userId: _userId,
-      });
-      if (joinCount >= CONSTANT_VARIABLES.MAX_CHANNEL_JOIN_NUMBER) {
-        throw status(
-          400,
-          "You cannot join more than " +
-            CONSTANT_VARIABLES.MAX_CHANNEL_JOIN_NUMBER +
-            " channels.",
-        );
-      }
+        const joinCount = QueryChannelJoin.getJoinedChannelCountByUserInTx(tx, {
+          userId: _userId,
+        });
+        if (joinCount >= CONSTANT_VARIABLES.MAX_CHANNEL_JOIN_NUMBER) {
+          throw status(
+            400,
+            "You cannot join more than " +
+              CONSTANT_VARIABLES.MAX_CHANNEL_JOIN_NUMBER +
+              " channels.",
+          );
+        }
 
-      QueryChannelJoin.insertJoinInTx(tx, { channelId, userId: _userId });
-    });
+        QueryChannelJoin.insertJoinInTx(tx, { channelId, userId: _userId });
+      });
+    } catch (e) {
+      //事前確認〜トランザクション間でチャンネルが削除された場合は404へ変換
+      if (isForeignKeyError(e)) {
+        throw status(404, "Channel not found");
+      }
+      throw e;
+    }
 
     return;
   };
@@ -332,29 +347,43 @@ export namespace ServiceChannel {
     }
 
     //上限件数を超えるのは無理(既参加の再確認・件数確認・挿入をアトミックに実行)
-    db.transaction((tx) => {
-      const alreadyJoined = QueryChannelJoin.getJoinInTx(tx, {
-        channelId,
-        userId: targetUserId,
-      });
-      if (alreadyJoined !== undefined) {
-        throw status(400, "Already joined");
-      }
+    try {
+      db.transaction((tx) => {
+        const alreadyJoined = QueryChannelJoin.getJoinInTx(tx, {
+          channelId,
+          userId: targetUserId,
+        });
+        if (alreadyJoined !== undefined) {
+          throw status(400, "Already joined");
+        }
 
-      const joinCount = QueryChannelJoin.getJoinedChannelCountByUserInTx(tx, {
-        userId: targetUserId,
+        const joinCount = QueryChannelJoin.getJoinedChannelCountByUserInTx(tx, {
+          userId: targetUserId,
+        });
+        if (joinCount >= CONSTANT_VARIABLES.MAX_CHANNEL_JOIN_NUMBER) {
+          throw status(
+            400,
+            "You cannot let this user to join more than " +
+              CONSTANT_VARIABLES.MAX_CHANNEL_JOIN_NUMBER +
+              " channels.",
+          );
+        }
+
+        QueryChannelJoin.insertJoinInTx(tx, {
+          channelId,
+          userId: targetUserId,
+        });
       });
-      if (joinCount >= CONSTANT_VARIABLES.MAX_CHANNEL_JOIN_NUMBER) {
+    } catch (e) {
+      //事前確認〜トランザクション間でチャンネル等が削除された場合は403へ変換
+      if (isForeignKeyError(e)) {
         throw status(
-          400,
-          "You cannot let this user to join more than " +
-            CONSTANT_VARIABLES.MAX_CHANNEL_JOIN_NUMBER +
-            " channels.",
+          403,
+          "You are not joined this channel or channel not found",
         );
       }
-
-      QueryChannelJoin.insertJoinInTx(tx, { channelId, userId: targetUserId });
-    });
+      throw e;
+    }
 
     return;
   };
