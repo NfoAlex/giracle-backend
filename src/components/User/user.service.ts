@@ -5,6 +5,7 @@ import sharp from "sharp";
 import { db, GIRACLE_SERVER_CONFIG } from "../..";
 import { invalidateTokenCache, invalidateUserCache } from "../../Middlewares";
 import { QueryBot } from "../../queries/bot.query";
+import { QueryChannel } from "../../queries/channel.query";
 import { QueryChannelJoin } from "../../queries/channelJoin.query";
 import { QueryChannelJoinOnDefault } from "../../queries/channelJoinOnDefault.query";
 import { QueryInbox } from "../../queries/inbox.query";
@@ -15,7 +16,6 @@ import { QueryRoleLink } from "../../queries/roleLink.query";
 import { QueryToken } from "../../queries/token.query";
 import { QueryUser } from "../../queries/user.query";
 import { Util } from "../../Util";
-import { QueryChannel } from "../../queries/channel.query";
 
 //ロールIDとユーザーIDは別物(HOSTロール保持者のユーザーIDは任意)。保持者かどうかはroleLinksで判定する
 const holdsHostRole = async (userId: string) =>
@@ -236,10 +236,12 @@ export namespace ServiceUser {
     }
     const channelViewable = await QueryChannel.filterToViewableChannelIds({
       _userId,
-      channelIds: [...channelIds] as string[]
+      channelIds: [...channelIds] as string[],
     });
     for (const index in usersFound) {
-      const filtered = usersFound[index].ChannelJoin.filter(cj => channelViewable.includes(cj.channelId));
+      const filtered = usersFound[index].ChannelJoin.filter((cj) =>
+        channelViewable.includes(cj.channelId),
+      );
       usersFound[index].ChannelJoin = filtered;
     }
 
