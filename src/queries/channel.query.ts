@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { db } from "..";
 import {
   getViewableChannelCondition,
@@ -128,6 +128,26 @@ export namespace QueryChannel {
         asc(c.name),
       ],
     });
+  };
+
+  export const filterToViewableChannelIds = async (query: {
+    _userId: string,
+    channelIds: string[],
+  }) => {
+    const channelIdSet = new Set();
+    for (const id of query.channelIds) {
+      channelIdSet.add(id);
+    }
+
+    const channelIdsViewable = await db.select({ id: channels.id })
+      .from(channels)
+      .where(and(
+        getViewableChannelCondition({ userId: query._userId }),
+        inArray(channels.id, [...channelIdSet] as string[])
+      ));
+    console.log("channel.query :: filterToViewableChannelIds : ", { channelIdsViewable });
+
+    return channelIdsViewable.map(cid => cid.id);
   };
 
   //最初のチャンネル(登録通知の送信先フォールバック用)

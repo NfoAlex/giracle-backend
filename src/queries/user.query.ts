@@ -179,6 +179,7 @@ export namespace QueryUser {
   }) => {
     //検索条件を組み立て
     const conditions = [];
+
     if (query.username !== undefined) {
       //ワイルドカード(%,_)を無効化してLIKE検索(前方一致)
       const escapedQuery = Util.escapeLikePattern(query.username);
@@ -186,6 +187,7 @@ export namespace QueryUser {
         sql`${users.name} LIKE ${`${escapedQuery}%`} ESCAPE '\\'`,
       );
     }
+
     if (query.joinedChannel !== undefined) {
       //指定チャンネルへ参加しているユーザーIdをサブクエリで絞る(空文字ならいずれかのチャンネルへ参加しているユーザー)
       conditions.push(
@@ -228,18 +230,6 @@ export namespace QueryUser {
           columns: {
             channelId: true,
           },
-          where: (cj) =>
-            exists(
-              db
-                .select({ _: sql`1` })
-                .from(channels)
-                .where(
-                  and(
-                    eq(channels.id, cj.channelId),
-                    getViewableChannelCondition({ userId: query._userId }),
-                  ),
-                ),
-            ),
         },
         RoleLink: {
           columns: {
